@@ -1,5 +1,7 @@
 let client = new websocket_client();
 let current_id = 0;
+const urlParams = new URLSearchParams(window.location.search);
+let currentGame = urlParams.get('game') || '1';
 
 // Team color mapping
 const teamColors = {
@@ -59,7 +61,91 @@ const weaponIcons = {
     'BombExplosionDamage': 'AssaultBomb.png'
 };
 
-client.add_message_recieved_callback('kill_feed_push', (killData) => {
+// Kill feed callback is set up in DOMContentLoaded
+
+function fadeOutAndRemove(element, duration, delay) {
+    setTimeout(function() {
+        let startTime = null;
+
+        function fade(timestamp) {
+            if (!startTime) startTime = timestamp;
+            const elapsed = timestamp - startTime;
+            const progress = elapsed / duration;
+            const opacity = Math.max(1 - progress, 0);
+            element.style.opacity = opacity;
+
+            if (opacity > 0) {
+                requestAnimationFrame(fade);
+            } else {
+                if (element.parentNode) {
+                    element.parentNode.removeChild(element);
+                }
+            }
+        }
+
+        requestAnimationFrame(fade);
+    }, delay);
+}
+
+function start() {
+    client.request_feature_enable("kills_push");
+}
+
+// Fetch HaloCaster connection info from VPS API for specific game
+async function getHaloCasterHost(gameSlot) {
+    // Allow URL param override for local testing
+    const urlHost = urlParams.get('host');
+    const urlPort = urlParams.get('port');
+    if (urlHost) {
+        return { host: urlHost, port: urlPort || '3333' };
+    }
+
+    try {
+        const response = await fetch(`/api/halocaster/${gameSlot}`);
+        if (response.ok) {
+            const data = await response.json();
+            if (data.host) {
+                return { host: data.host, port: data.port || '3333' };
+            }
+        }
+    } catch (e) {
+        console.log('Could not fetch from VPS API, falling back to config.js');
+    }
+
+    // Fall back to config.js for local use
+    return { host: window.config.host, port: window.config.port };
+}
+
+// Switch to a different game
+async function switchGame() {
+    client.disconnect();
+
+    // Clear kill feed
+    document.getElementById('kill-feed-container').innerHTML = '';
+
+    // Create new client and reconnect
+    client = new websocket_client();
+
+    // Re-add callback for new client
+    client.add_message_recieved_callback('kill_feed_push', handleKillFeed);
+
+    await connectToGame();
+}
+
+async function connectToGame() {
+    const { host: wsHost, port: wsPort } = await getHaloCasterHost(currentGame);
+
+    client.connect(`ws://${wsHost}:${wsPort}`).then(() => {
+        start();
+    }).catch((error) => {
+        console.error("Connection Error:", error);
+        // Retry after 3 seconds
+        setTimeout(connectToGame, 3000);
+    });
+}
+
+// Handle kill feed callback (extracted so we can re-add after game switch)
+function handleKillFeed(killData) {
     const killer = killData.killer;
     const killerTeam = killData.killer_team || '';
     const victim = killData.victim;
@@ -99,68 +185,20 @@ client.add_message_recieved_callback('kill_feed_push', (killData) => {
     if (entries.length > 5) {
         entries[entries.length - 1].remove();
     }
-});
-
-function fadeOutAndRemove(element, duration, delay) {
-    setTimeout(function() {
-        let startTime = null;
-
-        function fade(timestamp) {
-            if (!startTime) startTime = timestamp;
-            const elapsed = timestamp - startTime;
-            const progress = elapsed / duration;
-            const opacity = Math.max(1 - progress, 0);
-            element.style.opacity = opacity;
-
-            if (opacity > 0) {
-                requestAnimationFrame(fade);
-            } else {
-                if (element.parentNode) {
-                    element.parentNode.removeChild(element);
-                }
-            }
-        }
-
-        requestAnimationFrame(fade);
-    }, delay);
-}
-
-function start() {
-    client.request_feature_enable("kills_push");
-}
-
-// Fetch HaloCaster connection info from VPS API
-async function getHaloCasterHost() {
-    const urlParams = new URLSearchParams(window.location.search);
-
-    // Allow URL param override for local testing
-    const urlHost = urlParams.get('host');
-    const urlPort = urlParams.get('port');
-    if (urlHost) {
-        return { host: urlHost, port: urlPort || '3333' };
-    }
-
-    try {
-        const response = await fetch('/api/halocaster');
-        if (response.ok) {
-            const data = await response.json();
-            return { host: data.host, port: data.port || '3333' };
-        }
-    } catch (e) {
-        console.log('Could not fetch from VPS API, falling back to config.js');
-    }
-
-    // Fall back to config.js for local use
-    return { host: window.config.host, port: window.config.port };
 }
 
 document.addEventListener("DOMContentLoaded", async function() {
-    const { host: wsHost, port: wsPort } = await getHaloCasterHost();
+    // Set up game selector
+    const gameSelect = document.getElementById('game-select');
+    if (gameSelect) {
+        gameSelect.value = currentGame;
+        gameSelect.addEventListener('change', (e) => {
+            currentGame = e.target.value;
+            switchGame();
+        });
+    }
 
-    client.connect(`ws://${wsHost}:${wsPort}`).then(() => {
-        start();
-    }).catch((error) => {
-        alert("WebSocket Connection Error");
-        console.error("Connection Error:", error);
-    });
+    // Add callback and connect
+    client.add_message_recieved_callback('kill_feed_push', handleKillFeed);
+    await connectToGame();
 });
