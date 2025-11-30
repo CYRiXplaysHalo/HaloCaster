@@ -129,11 +129,33 @@ function start() {
     client.request_feature_enable("kills_push");
 }
 
-document.addEventListener("DOMContentLoaded", function() {
-    // Get host/port from URL params or fall back to config.js
+// Fetch HaloCaster connection info from VPS API
+async function getHaloCasterHost() {
     const urlParams = new URLSearchParams(window.location.search);
-    const wsHost = urlParams.get('host') || window.config.host;
-    const wsPort = urlParams.get('port') || window.config.port;
+
+    // Allow URL param override for local testing
+    const urlHost = urlParams.get('host');
+    const urlPort = urlParams.get('port');
+    if (urlHost) {
+        return { host: urlHost, port: urlPort || '3333' };
+    }
+
+    try {
+        const response = await fetch('/api/halocaster');
+        if (response.ok) {
+            const data = await response.json();
+            return { host: data.host, port: data.port || '3333' };
+        }
+    } catch (e) {
+        console.log('Could not fetch from VPS API, falling back to config.js');
+    }
+
+    // Fall back to config.js for local use
+    return { host: window.config.host, port: window.config.port };
+}
+
+document.addEventListener("DOMContentLoaded", async function() {
+    const { host: wsHost, port: wsPort } = await getHaloCasterHost();
 
     client.connect(`ws://${wsHost}:${wsPort}`).then(() => {
         start();

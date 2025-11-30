@@ -22,9 +22,11 @@ namespace xemuh2stats.classes
         private const string KEY_SNAPSHOT = "snapshot";
         private const string KEY_OVERLAY_HOST = "overlay_host";
         private const string KEY_OVERLAY_PORT = "overlay_port";
+        private const string KEY_VPS_HOST = "vps_host";
 
         private static configuration_collection _configs;
         private static readonly HttpClient _httpClient = new HttpClient();
+        private static string _currentPublicIp = "127.0.0.1";
 
         /// <summary>
         /// Gets the server's public IP from ifconfig.me
@@ -51,6 +53,9 @@ namespace xemuh2stats.classes
         {
             _configs = configs;
 
+            // Always detect public IP on startup
+            _currentPublicIp = get_public_ip();
+
             // Create default config if it doesn't exist
             if (_configs[CONFIG_NAME] == null)
             {
@@ -64,21 +69,60 @@ namespace xemuh2stats.classes
                 config.set(KEY_PRIVATE_PATH, "/home/carnagereport/stats/private");
                 config.set(KEY_WEBHOOK_URL, "http://104.207.143.249:8080/webhook/game");
                 config.set(KEY_SNAPSHOT, "");
-                config.set(KEY_OVERLAY_HOST, get_public_ip());
+                config.set(KEY_OVERLAY_HOST, _currentPublicIp);
                 config.set(KEY_OVERLAY_PORT, "3333");
+                config.set(KEY_VPS_HOST, "104.207.143.249");
                 config.save();
             }
             else
             {
-                // Update overlay_host with current public IP if it's still default
+                // Always update overlay_host with current public IP
                 var config = _configs[CONFIG_NAME];
-                string currentHost = config.get(KEY_OVERLAY_HOST, "127.0.0.1");
-                if (currentHost == "127.0.0.1")
-                {
-                    config.set(KEY_OVERLAY_HOST, get_public_ip());
-                    config.save();
-                }
+                config.set(KEY_OVERLAY_HOST, _currentPublicIp);
+                config.save();
             }
+
+            // Register this HaloCaster instance with the VPS
+            register_with_vps();
+        }
+
+        /// <summary>
+        /// Registers this HaloCaster's IP and port with the VPS so overlays know where to connect.
+        /// </summary>
+        private static void register_with_vps()
+        {
+            var config = _configs?[CONFIG_NAME];
+            if (config == null) return;
+
+            string vpsHost = config.get(KEY_VPS_HOST, "104.207.143.249");
+            string overlayPort = config.get(KEY_OVERLAY_PORT, "3333");
+
+            Task.Run(async () =>
+            {
+                try
+                {
+                    string registerUrl = $"http://{vpsHost}:8080/webhook/register";
+                    var content = new StringContent(
+                        $"{{\"host\":\"{_currentPublicIp}\",\"port\":\"{overlayPort}\"}}",
+                        System.Text.Encoding.UTF8,
+                        "application/json"
+                    );
+
+                    var response = await _httpClient.PostAsync(registerUrl, content);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        Console.WriteLine($"Registered with VPS: {_currentPublicIp}:{overlayPort}");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"VPS registration failed: {response.StatusCode}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"VPS registration error: {ex.Message}");
+                }
+            });
         }
 
         /// <summary>
