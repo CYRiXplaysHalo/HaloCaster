@@ -77,7 +77,8 @@ namespace xemuh2stats.classes
         /// <param name="playerCount">Number of players in the game</param>
         /// <param name="mapName">Name of the map played</param>
         /// <param name="gameType">Type of game played</param>
-        public static void NotifyStatsExported(string filename, int playerCount, string mapName, string gameType)
+        /// <param name="playerNames">List of player names in the game</param>
+        public static void NotifyStatsExported(string filename, int playerCount, string mapName, string gameType, string[] playerNames = null)
         {
             // Always log the export
             Log($"Stats exported: {filename}.xlsx | Players: {playerCount} | Map: {mapName} | GameType: {gameType}");
@@ -91,13 +92,13 @@ namespace xemuh2stats.classes
             }
 
             // Fire and forget the webhook - don't block the main thread
-            Task.Run(() => SendWebhookAsync(filename, playerCount, mapName, gameType));
+            Task.Run(() => SendWebhookAsync(filename, playerCount, mapName, gameType, playerNames));
         }
 
         /// <summary>
         /// Sends the HTTP POST request to the configured webhook endpoint.
         /// </summary>
-        private static async Task SendWebhookAsync(string filename, int playerCount, string mapName, string gameType)
+        private static async Task SendWebhookAsync(string filename, int playerCount, string mapName, string gameType, string[] playerNames)
         {
             try
             {
@@ -110,6 +111,7 @@ namespace xemuh2stats.classes
                     player_count = playerCount,
                     map_name = mapName,
                     game_type = gameType,
+                    player_names = playerNames ?? new string[0],
                     timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
                     source = "HaloCaster"
                 };
