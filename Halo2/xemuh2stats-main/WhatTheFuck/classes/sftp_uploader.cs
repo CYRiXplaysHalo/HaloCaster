@@ -23,7 +23,6 @@ namespace xemuh2stats.classes
         private const string KEY_OVERLAY_HOST = "overlay_host";
         private const string KEY_OVERLAY_PORT = "overlay_port";
         private const string KEY_VPS_HOST = "vps_host";
-        private const string KEY_GAME_SLOT = "game_slot";
 
         private static configuration_collection _configs;
         private static readonly HttpClient _httpClient = new HttpClient();
@@ -73,7 +72,6 @@ namespace xemuh2stats.classes
                 config.set(KEY_OVERLAY_HOST, _currentPublicIp);
                 config.set(KEY_OVERLAY_PORT, "3333");
                 config.set(KEY_VPS_HOST, "104.207.143.249");
-                config.set(KEY_GAME_SLOT, "1");
                 config.save();
             }
             else
@@ -98,7 +96,6 @@ namespace xemuh2stats.classes
 
             string vpsHost = config.get(KEY_VPS_HOST, "104.207.143.249");
             string overlayPort = config.get(KEY_OVERLAY_PORT, "3333");
-            string gameSlot = config.get(KEY_GAME_SLOT, "1");
 
             Task.Run(async () =>
             {
@@ -106,7 +103,7 @@ namespace xemuh2stats.classes
                 {
                     string registerUrl = $"http://{vpsHost}:8080/webhook/register";
                     var content = new StringContent(
-                        $"{{\"game\":{gameSlot},\"host\":\"{_currentPublicIp}\",\"port\":\"{overlayPort}\"}}",
+                        $"{{\"host\":\"{_currentPublicIp}\",\"port\":\"{overlayPort}\"}}",
                         System.Text.Encoding.UTF8,
                         "application/json"
                     );
@@ -114,7 +111,7 @@ namespace xemuh2stats.classes
                     var response = await _httpClient.PostAsync(registerUrl, content);
                     if (response.IsSuccessStatusCode)
                     {
-                        Console.WriteLine($"Registered with VPS as Game {gameSlot}: {_currentPublicIp}:{overlayPort}");
+                        Console.WriteLine($"Registered with VPS: {_currentPublicIp}:{overlayPort}");
                     }
                     else
                     {
@@ -126,16 +123,6 @@ namespace xemuh2stats.classes
                     Console.WriteLine($"VPS registration error: {ex.Message}");
                 }
             });
-        }
-
-        /// <summary>
-        /// Gets the game slot number (1-6) for this HaloCaster instance.
-        /// </summary>
-        public static string get_game_slot()
-        {
-            var config = _configs?[CONFIG_NAME];
-            if (config == null) return "1";
-            return config.get(KEY_GAME_SLOT, "1");
         }
 
         /// <summary>
