@@ -187,16 +187,68 @@ function handleKillFeed(killData) {
     }
 }
 
-document.addEventListener("DOMContentLoaded", async function() {
-    // Set up game selector
+// Populate game selector from VPS API
+let gameSelectorInitialized = false;
+async function populateGameSelector() {
     const gameSelect = document.getElementById('game-select');
-    if (gameSelect) {
-        gameSelect.value = currentGame;
+    if (!gameSelect) return;
+
+    const previousValue = gameSelect.value;
+
+    try {
+        const response = await fetch('/api/halocaster');
+        if (response.ok) {
+            const games = await response.json();
+            gameSelect.innerHTML = '';
+
+            const slots = Object.keys(games).sort();
+            if (slots.length === 0) {
+                gameSelect.innerHTML = '<option value="">No games available</option>';
+                return;
+            }
+
+            slots.forEach(slot => {
+                const game = games[slot];
+                const option = document.createElement('option');
+                option.value = slot;
+                // Show game info: map, players, or just host
+                const label = game.label || game.map || `${game.host}`;
+                option.textContent = label;
+                gameSelect.appendChild(option);
+            });
+
+            // Keep current selection or pick first
+            if (games[previousValue]) {
+                gameSelect.value = previousValue;
+            } else if (games[currentGame]) {
+                gameSelect.value = currentGame;
+            } else if (slots.length > 0) {
+                currentGame = slots[0];
+                gameSelect.value = currentGame;
+            }
+        }
+    } catch (e) {
+        console.log('Could not fetch games list');
+        if (!gameSelectorInitialized) {
+            gameSelect.innerHTML = '<option value="1">Default</option>';
+        }
+    }
+
+    // Only add listener once
+    if (!gameSelectorInitialized) {
+        gameSelectorInitialized = true;
         gameSelect.addEventListener('change', (e) => {
             currentGame = e.target.value;
             switchGame();
         });
     }
+}
+
+document.addEventListener("DOMContentLoaded", async function() {
+    // Populate game selector
+    await populateGameSelector();
+    // Refresh game list every 30 seconds
+    setInterval(populateGameSelector, 30000);
 
     // Add callback and connect
     client.add_message_recieved_callback('kill_feed_push', handleKillFeed);
