@@ -26,6 +26,27 @@ namespace xemuh2stats.classes
         private static configuration_collection _configs;
         private static readonly HttpClient _httpClient = new HttpClient();
 
+        /// <summary>
+        /// Gets the server's public IP from ifconfig.me
+        /// </summary>
+        private static string get_public_ip()
+        {
+            try
+            {
+                using (var client = new System.Net.WebClient())
+                {
+                    string ip = client.DownloadString("https://ifconfig.me/ip").Trim();
+                    Console.WriteLine($"Detected public IP: {ip}");
+                    return ip;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to detect public IP: {ex.Message}");
+                return "127.0.0.1";
+            }
+        }
+
         public static void initialize(configuration_collection configs)
         {
             _configs = configs;
@@ -43,9 +64,20 @@ namespace xemuh2stats.classes
                 config.set(KEY_PRIVATE_PATH, "/home/carnagereport/stats/private");
                 config.set(KEY_WEBHOOK_URL, "http://104.207.143.249:8080/webhook/game");
                 config.set(KEY_SNAPSHOT, "");
-                config.set(KEY_OVERLAY_HOST, "127.0.0.1");
+                config.set(KEY_OVERLAY_HOST, get_public_ip());
                 config.set(KEY_OVERLAY_PORT, "3333");
                 config.save();
+            }
+            else
+            {
+                // Update overlay_host with current public IP if it's still default
+                var config = _configs[CONFIG_NAME];
+                string currentHost = config.get(KEY_OVERLAY_HOST, "127.0.0.1");
+                if (currentHost == "127.0.0.1")
+                {
+                    config.set(KEY_OVERLAY_HOST, get_public_ip());
+                    config.save();
+                }
             }
         }
 
