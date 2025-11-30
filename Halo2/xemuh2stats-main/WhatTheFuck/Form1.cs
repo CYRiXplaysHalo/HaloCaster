@@ -813,7 +813,12 @@ namespace xemuh2stats
                         // Get the directory where xemu.exe is located
                         string xemuDirectory = System.IO.Path.GetDirectoryName(xemu_path);
                         string qmpArgs = $"-qmp tcp:localhost:{port},server,nowait";
-                        string fullCommand = $"\"{xemu_path}\" {qmpArgs}";
+
+                        // Check if a snapshot is configured to load on startup
+                        string snapshot = sftp_uploader.get_snapshot();
+                        string snapshotArgs = string.IsNullOrWhiteSpace(snapshot) ? "" : $" -loadvm \"{snapshot}\"";
+
+                        string fullCommand = $"\"{xemu_path}\" {qmpArgs}{snapshotArgs}";
 
                         // Use cmd.exe /c to ensure arguments are passed exactly as specified
                         ProcessStartInfo startInfo = new ProcessStartInfo

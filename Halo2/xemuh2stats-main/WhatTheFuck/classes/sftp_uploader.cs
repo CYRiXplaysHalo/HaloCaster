@@ -9,8 +9,8 @@ namespace xemuh2stats.classes
 {
     public static class sftp_uploader
     {
-        // SFTP configuration keys
-        private const string CONFIG_NAME = "sftp";
+        // Configuration keys
+        private const string CONFIG_NAME = "config";
         private const string KEY_ENABLED = "enabled";
         private const string KEY_HOST = "host";
         private const string KEY_PORT = "port";
@@ -19,6 +19,7 @@ namespace xemuh2stats.classes
         private const string KEY_PUBLIC_PATH = "public_path";
         private const string KEY_PRIVATE_PATH = "private_path";
         private const string KEY_WEBHOOK_URL = "webhook_url";
+        private const string KEY_SNAPSHOT = "snapshot";
 
         private static configuration_collection _configs;
         private static readonly HttpClient _httpClient = new HttpClient();
@@ -39,8 +40,20 @@ namespace xemuh2stats.classes
                 config.set(KEY_PUBLIC_PATH, "/home/carnagereport/stats/public");
                 config.set(KEY_PRIVATE_PATH, "/home/carnagereport/stats/private");
                 config.set(KEY_WEBHOOK_URL, "http://104.207.143.249:8080/webhook/game");
+                config.set(KEY_SNAPSHOT, "");
                 config.save();
             }
+        }
+
+        /// <summary>
+        /// Gets the snapshot name to load when launching XEMU.
+        /// Returns empty string if no snapshot is configured.
+        /// </summary>
+        public static string get_snapshot()
+        {
+            var config = _configs?[CONFIG_NAME];
+            if (config == null) return "";
+            return config.get(KEY_SNAPSHOT, "");
         }
 
         public static bool is_enabled()
