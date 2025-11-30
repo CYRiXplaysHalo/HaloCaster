@@ -150,6 +150,7 @@
     <Compile Include="objects\spread_sheet_template.cs" />
     <Compile Include="objects\variant_details.cs" />
     <Compile Include="objects\weapon_stat.cs" />
+    <Compile Include="classes\webhook_sender.cs" />
     <Compile Include="classes\xls_generator.cs" />
     <Compile Include="classes\object_formatter.cs" />
     <Compile Include="Program.cs" />

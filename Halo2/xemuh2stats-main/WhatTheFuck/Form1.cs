@@ -242,6 +242,15 @@ namespace xemuh2stats
 
                         xls_generator.dump_game_to_sheet($"{timestamp}", real_time_cache, post_game_, Program.variant_details_cache);
                         xls_generator.dump_identity_to_sheet($"{timestamp}", real_time_cache.Count);
+
+                        // Send webhook notification after stats are exported
+                        webhook_sender.NotifyStatsExported(
+                            timestamp,
+                            real_time_cache.Count,
+                            Program.variant_details_cache.map_name,
+                            Program.variant_details_cache.game_type.ToString()
+                        );
+
                         dump_lock = true;
                     }
                 }
