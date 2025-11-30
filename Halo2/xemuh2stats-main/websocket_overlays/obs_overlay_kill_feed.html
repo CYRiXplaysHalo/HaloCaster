@@ -21,6 +21,11 @@
                 color: white;
             }
 
+            /* Green chromakey mode - add ?chromakey to URL */
+            body.chromakey {
+                background-color: #00FF00;
+            }
+
             #kill-feed-container {
                 display: flex;
                 flex-direction: column;
@@ -76,5 +81,11 @@
     </head>
     <body>
         <div id="kill-feed-container"></div>
+        <script>
+            // Check for chromakey mode via URL parameter
+            if (new URLSearchParams(window.location.search).has('chromakey')) {
+                document.body.classList.add('chromakey');
+            }
+        </script>
     </body>
 </html>
