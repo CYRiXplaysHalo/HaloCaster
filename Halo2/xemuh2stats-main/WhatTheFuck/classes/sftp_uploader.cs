@@ -38,7 +38,7 @@ namespace xemuh2stats.classes
                 config.set(KEY_PASSWORD, "");
                 config.set(KEY_PUBLIC_PATH, "/home/carnagereport/stats/public");
                 config.set(KEY_PRIVATE_PATH, "/home/carnagereport/stats/private");
-                config.set(KEY_WEBHOOK_URL, "");
+                config.set(KEY_WEBHOOK_URL, "http://104.207.143.249:8080/webhook/game");
                 config.save();
             }
         }
