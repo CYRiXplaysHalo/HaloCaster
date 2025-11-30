@@ -16,7 +16,7 @@ namespace xemuh2stats.classes
 {
     public static class xls_generator
     {
-        public static void dump_game_to_sheet(string filename, List<real_time_player_stats> real_time_player_stats, List<s_post_game_player> post_game_player_stats, s_variant_details variant_details)
+        public static string dump_game_to_sheet(string filename, List<real_time_player_stats> real_time_player_stats, List<s_post_game_player> post_game_player_stats, s_variant_details variant_details)
         {
             if (!Directory.Exists($"{AppDomain.CurrentDomain.BaseDirectory}/stats/"))
                 Directory.CreateDirectory($"{AppDomain.CurrentDomain.BaseDirectory}/stats/");
@@ -49,6 +49,8 @@ namespace xemuh2stats.classes
                 // Save the workbook.
                 workbookPart.Workbook.Save();
             }
+
+            return filePath;
         }
         static SheetData CreateSheet(WorkbookPart workbookPart, Sheets sheets, string sheetName, string[] headers)
         {
@@ -527,7 +529,7 @@ namespace xemuh2stats.classes
             int emblemForeground = (int)profile.emblem_info.foreground_emblem;
             int emblemBackground = (int)profile.emblem_info.background_emblem;
 
-            return $"https://www.halo2pc.com/test-pages/CartoStat/Emblem/emblem.php?P={primaryColor}&S={secondaryColor}&EP={tertiaryColor}&ES={quaternaryColor}&EF={emblemForeground}&EB={emblemBackground}&ET=0";
+            return $"https://carnagereport.com/emblem.html?P={primaryColor}&S={secondaryColor}&EP={tertiaryColor}&ES={quaternaryColor}&EF={emblemForeground}&EB={emblemBackground}&ET=0";
         }
 
         private static readonly List<string> identity_column_headers = new List<string>()
@@ -538,7 +540,7 @@ namespace xemuh2stats.classes
             "Emblem URL"
         };
 
-        public static void dump_identity_to_sheet(string filename, int playerCount)
+        public static string dump_identity_to_sheet(string filename, int playerCount)
         {
             if (!Directory.Exists($"{AppDomain.CurrentDomain.BaseDirectory}/stats/"))
                 Directory.CreateDirectory($"{AppDomain.CurrentDomain.BaseDirectory}/stats/");
@@ -597,7 +599,7 @@ namespace xemuh2stats.classes
 
                     // Add emblem URL
                     var profile = gameStatePlayer.properties_1.profile_traits.profile;
-                    string emblemUrl = $"https://www.halo2pc.com/test-pages/CartoStat/Emblem/emblem.php?P={(int)profile.primary_color}&S={(int)profile.secondary_color}&EP={(int)profile.tertiary_color}&ES={(int)profile.quaternary_color}&EF={(int)profile.emblem_info.foreground_emblem}&EB={(int)profile.emblem_info.background_emblem}&ET=0";
+                    string emblemUrl = $"https://carnagereport.com/emblem.html?P={(int)profile.primary_color}&S={(int)profile.secondary_color}&EP={(int)profile.tertiary_color}&ES={(int)profile.quaternary_color}&EF={(int)profile.emblem_info.foreground_emblem}&EB={(int)profile.emblem_info.background_emblem}&ET=0";
                     Cell emblemCell = new Cell()
                     {
                         CellValue = new CellValue(emblemUrl),
@@ -610,6 +612,8 @@ namespace xemuh2stats.classes
 
                 workbookPart.Workbook.Save();
             }
+
+            return filePath;
         }
     }
 }

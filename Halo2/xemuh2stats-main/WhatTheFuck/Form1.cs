@@ -63,7 +63,9 @@ namespace xemuh2stats
 
             try
             {
-                string url = $"https://www.halo2pc.com/test-pages/CartoStat/Emblem/emblem.php?P={primaryColor}&S={secondaryColor}&EP={tertiaryColor}&ES={quaternaryColor}&EF={emblemForeground}&EB={emblemBackground}&ET=0";
+                // Note: emblem.html returns HTML with canvas rendering, not a direct image
+                // Players tab won't show emblems until a server-side image endpoint is added
+                string url = $"https://carnagereport.com/emblem.html?P={primaryColor}&S={secondaryColor}&EP={tertiaryColor}&ES={quaternaryColor}&EF={emblemForeground}&EB={emblemBackground}&ET=0";
 
                 using (WebClient client = new WebClient())
                 {
@@ -240,8 +242,11 @@ namespace xemuh2stats
                             post_game_.Add(post_game_report.get(i));
                         }
 
-                        xls_generator.dump_game_to_sheet($"{timestamp}", real_time_cache, post_game_, Program.variant_details_cache);
-                        xls_generator.dump_identity_to_sheet($"{timestamp}", real_time_cache.Count);
+                        string statsFilePath = xls_generator.dump_game_to_sheet($"{timestamp}", real_time_cache, post_game_, Program.variant_details_cache);
+                        string identityFilePath = xls_generator.dump_identity_to_sheet($"{timestamp}", real_time_cache.Count);
+
+                        // Upload stats via SFTP
+                        sftp_uploader.upload_stats(statsFilePath, identityFilePath);
 
                         // Send webhook notification after stats are exported
                         webhook_sender.NotifyStatsExported(
@@ -809,10 +814,6 @@ namespace xemuh2stats
                         string xemuDirectory = System.IO.Path.GetDirectoryName(xemu_path);
                         string qmpArgs = $"-qmp tcp:localhost:{port},server,nowait";
                         string fullCommand = $"\"{xemu_path}\" {qmpArgs}";
-
-                        // Debug: Show what we're launching
-                        MessageBox.Show($"Launching XEMU:\n\nCommand: {fullCommand}\n\nWorking Dir: {xemuDirectory}",
-                            "Debug - Launch Command", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
                         // Use cmd.exe /c to ensure arguments are passed exactly as specified
                         ProcessStartInfo startInfo = new ProcessStartInfo
