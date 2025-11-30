@@ -20,6 +20,8 @@ namespace xemuh2stats.classes
         private const string KEY_PRIVATE_PATH = "private_path";
         private const string KEY_WEBHOOK_URL = "webhook_url";
         private const string KEY_SNAPSHOT = "snapshot";
+        private const string KEY_OVERLAY_HOST = "overlay_host";
+        private const string KEY_OVERLAY_PORT = "overlay_port";
 
         private static configuration_collection _configs;
         private static readonly HttpClient _httpClient = new HttpClient();
@@ -41,6 +43,8 @@ namespace xemuh2stats.classes
                 config.set(KEY_PRIVATE_PATH, "/home/carnagereport/stats/private");
                 config.set(KEY_WEBHOOK_URL, "http://104.207.143.249:8080/webhook/game");
                 config.set(KEY_SNAPSHOT, "");
+                config.set(KEY_OVERLAY_HOST, "127.0.0.1");
+                config.set(KEY_OVERLAY_PORT, "3333");
                 config.save();
             }
         }
@@ -54,6 +58,26 @@ namespace xemuh2stats.classes
             var config = _configs?[CONFIG_NAME];
             if (config == null) return "";
             return config.get(KEY_SNAPSHOT, "");
+        }
+
+        /// <summary>
+        /// Gets the overlay websocket host for public overlay URLs.
+        /// </summary>
+        public static string get_overlay_host()
+        {
+            var config = _configs?[CONFIG_NAME];
+            if (config == null) return "127.0.0.1";
+            return config.get(KEY_OVERLAY_HOST, "127.0.0.1");
+        }
+
+        /// <summary>
+        /// Gets the overlay websocket port for public overlay URLs.
+        /// </summary>
+        public static string get_overlay_port()
+        {
+            var config = _configs?[CONFIG_NAME];
+            if (config == null) return "3333";
+            return config.get(KEY_OVERLAY_PORT, "3333");
         }
 
         public static bool is_enabled()

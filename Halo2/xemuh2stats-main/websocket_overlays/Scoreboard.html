@@ -202,9 +202,14 @@
 
         <script>
             // Check for chromakey mode via URL parameter
-            if (new URLSearchParams(window.location.search).has('chromakey')) {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('chromakey')) {
                 document.body.classList.add('chromakey');
             }
+
+            // Get host/port from URL params or fall back to config.js
+            const wsHost = urlParams.get('host') || window.config.host;
+            const wsPort = urlParams.get('port') || window.config.port;
 
             const client = new websocket_client();
             let updateInterval;
@@ -214,7 +219,7 @@
             let playerRowCache = new Map();
 
             async function init() {
-                const wsUrl = `ws://${window.config.host}:${window.config.port}`;
+                const wsUrl = `ws://${wsHost}:${wsPort}`;
 
                 try {
                     await client.connect(wsUrl);

@@ -130,7 +130,12 @@ function start() {
 }
 
 document.addEventListener("DOMContentLoaded", function() {
-    client.connect(`ws://${window.config.host}:${window.config.port}`).then(() => {
+    // Get host/port from URL params or fall back to config.js
+    const urlParams = new URLSearchParams(window.location.search);
+    const wsHost = urlParams.get('host') || window.config.host;
+    const wsPort = urlParams.get('port') || window.config.port;
+
+    client.connect(`ws://${wsHost}:${wsPort}`).then(() => {
         start();
     }).catch((error) => {
         alert("WebSocket Connection Error");
