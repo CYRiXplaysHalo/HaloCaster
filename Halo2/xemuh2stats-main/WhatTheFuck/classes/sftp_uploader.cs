@@ -23,6 +23,7 @@ namespace xemuh2stats.classes
         private const string KEY_OVERLAY_HOST = "overlay_host";
         private const string KEY_OVERLAY_PORT = "overlay_port";
         private const string KEY_VPS_HOST = "vps_host";
+        private const string KEY_VPS_PORT = "vps_port";
 
         private static configuration_collection _configs;
         private static readonly HttpClient _httpClient = new HttpClient();
@@ -72,6 +73,7 @@ namespace xemuh2stats.classes
                 config.set(KEY_OVERLAY_HOST, _currentPublicIp);
                 config.set(KEY_OVERLAY_PORT, "3333");
                 config.set(KEY_VPS_HOST, "104.207.143.249");
+                config.set(KEY_VPS_PORT, "8081");
                 config.save();
             }
             else
@@ -95,13 +97,14 @@ namespace xemuh2stats.classes
             if (config == null) return;
 
             string vpsHost = config.get(KEY_VPS_HOST, "104.207.143.249");
+            string vpsPort = config.get(KEY_VPS_PORT, "8081");
             string overlayPort = config.get(KEY_OVERLAY_PORT, "3333");
 
             Task.Run(async () =>
             {
                 try
                 {
-                    string registerUrl = $"http://{vpsHost}:8081/webhook/register";
+                    string registerUrl = $"http://{vpsHost}:{vpsPort}/webhook/register";
                     var content = new StringContent(
                         $"{{\"host\":\"{_currentPublicIp}\",\"port\":\"{overlayPort}\"}}",
                         System.Text.Encoding.UTF8,
