@@ -67,7 +67,7 @@ namespace xemuh2stats.classes
                 config.set(KEY_PASSWORD, "");
                 config.set(KEY_PUBLIC_PATH, "/home/carnagereport/stats/public");
                 config.set(KEY_PRIVATE_PATH, "/home/carnagereport/stats/private");
-                config.set(KEY_WEBHOOK_URL, "http://104.207.143.249:8080/webhook/game");
+                config.set(KEY_WEBHOOK_URL, "http://104.207.143.249:8081/webhook/game");
                 config.set(KEY_SNAPSHOT, "");
                 config.set(KEY_OVERLAY_HOST, _currentPublicIp);
                 config.set(KEY_OVERLAY_PORT, "3333");
@@ -101,7 +101,7 @@ namespace xemuh2stats.classes
             {
                 try
                 {
-                    string registerUrl = $"http://{vpsHost}:8080/webhook/register";
+                    string registerUrl = $"http://{vpsHost}:8081/webhook/register";
                     var content = new StringContent(
                         $"{{\"host\":\"{_currentPublicIp}\",\"port\":\"{overlayPort}\"}}",
                         System.Text.Encoding.UTF8,
