@@ -16,6 +16,19 @@ const teamColors = {
     '_game_team_neutral': '#AAAAAA'
 };
 
+// Team to CSS class mapping (for background colors)
+const teamClasses = {
+    '_game_team_red': 'team-red',
+    '_game_team_blue': 'team-blue',
+    '_game_team_yellow': 'team-yellow',
+    '_game_team_green': 'team-green',
+    '_game_team_purple': 'team-purple',
+    '_game_team_orange': 'team-orange',
+    '_game_team_brown': 'team-brown',
+    '_game_team_pink': 'team-pink',
+    '_game_team_neutral': 'team-neutral'
+};
+
 // Weapon name to icon file mapping
 const weaponIcons = {
     'Guardians': 'Guardians.png',
@@ -156,12 +169,15 @@ function handleKillFeed(killData) {
     const killerColor = teamColors[killerTeam] || '#FFFFFF';
     const victimColor = teamColors[victimTeam] || '#FFFFFF';
 
+    // Get team class for background (based on killer's team)
+    const teamClass = teamClasses[killerTeam] || 'team-none';
+
     // Get weapon icon
     const weaponIcon = weaponIcons[weapon] || 'Guardians.png';
 
     // Create kill feed entry
     const entry = document.createElement('div');
-    entry.className = 'kill-entry';
+    entry.className = 'kill-entry ' + teamClass;
     entry.id = 'kill_' + current_id;
 
     entry.innerHTML = `

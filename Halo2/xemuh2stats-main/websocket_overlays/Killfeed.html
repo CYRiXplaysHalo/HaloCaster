@@ -40,11 +40,49 @@
                 display: flex;
                 align-items: center;
                 gap: 8px;
-                background: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.7) 20%, rgba(0, 0, 0, 0.8) 100%);
                 padding: 6px 12px;
                 border-radius: 4px;
                 animation: slideIn 0.3s ease-out;
                 white-space: nowrap;
+                border-left: 3px solid transparent;
+            }
+
+            /* Team color backgrounds for kill entries */
+            .kill-entry.team-red {
+                background: linear-gradient(90deg, transparent 0%, rgba(255, 68, 68, 0.3) 20%, rgba(255, 68, 68, 0.5) 100%);
+                border-left-color: #FF4444;
+            }
+            .kill-entry.team-blue {
+                background: linear-gradient(90deg, transparent 0%, rgba(68, 136, 255, 0.3) 20%, rgba(68, 136, 255, 0.5) 100%);
+                border-left-color: #4488FF;
+            }
+            .kill-entry.team-yellow {
+                background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 68, 0.3) 20%, rgba(255, 255, 68, 0.5) 100%);
+                border-left-color: #FFFF44;
+            }
+            .kill-entry.team-green {
+                background: linear-gradient(90deg, transparent 0%, rgba(68, 255, 68, 0.3) 20%, rgba(68, 255, 68, 0.5) 100%);
+                border-left-color: #44FF44;
+            }
+            .kill-entry.team-purple {
+                background: linear-gradient(90deg, transparent 0%, rgba(170, 68, 170, 0.3) 20%, rgba(170, 68, 170, 0.5) 100%);
+                border-left-color: #AA44AA;
+            }
+            .kill-entry.team-orange {
+                background: linear-gradient(90deg, transparent 0%, rgba(255, 136, 68, 0.3) 20%, rgba(255, 136, 68, 0.5) 100%);
+                border-left-color: #FF8844;
+            }
+            .kill-entry.team-brown {
+                background: linear-gradient(90deg, transparent 0%, rgba(139, 69, 19, 0.3) 20%, rgba(139, 69, 19, 0.5) 100%);
+                border-left-color: #8B4513;
+            }
+            .kill-entry.team-pink {
+                background: linear-gradient(90deg, transparent 0%, rgba(255, 105, 180, 0.3) 20%, rgba(255, 105, 180, 0.5) 100%);
+                border-left-color: #FF69B4;
+            }
+            .kill-entry.team-neutral, .kill-entry.team-none {
+                background: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.7) 20%, rgba(0, 0, 0, 0.8) 100%);
+                border-left-color: #888888;
             }
 
             @keyframes slideIn {
