@@ -3,7 +3,7 @@ let current_id = 0;
 const urlParams = new URLSearchParams(window.location.search);
 let currentGame = urlParams.get('game') || '1';
 
-// Team color mapping
+// Team color mapping (for player name text colors)
 const teamColors = {
     '_game_team_red': '#FF4444',
     '_game_team_blue': '#4488FF',
@@ -16,17 +16,17 @@ const teamColors = {
     '_game_team_neutral': '#AAAAAA'
 };
 
-// Team to CSS class mapping (for background colors)
-const teamClasses = {
-    '_game_team_red': 'team-red',
-    '_game_team_blue': 'team-blue',
-    '_game_team_yellow': 'team-yellow',
-    '_game_team_green': 'team-green',
-    '_game_team_purple': 'team-purple',
-    '_game_team_orange': 'team-orange',
-    '_game_team_brown': 'team-brown',
-    '_game_team_pink': 'team-pink',
-    '_game_team_neutral': 'team-neutral'
+// Team display names
+const teamNames = {
+    '_game_team_red': 'Red Team',
+    '_game_team_blue': 'Blue Team',
+    '_game_team_yellow': 'Yellow Team',
+    '_game_team_green': 'Green Team',
+    '_game_team_purple': 'Purple Team',
+    '_game_team_orange': 'Orange Team',
+    '_game_team_brown': 'Brown Team',
+    '_game_team_pink': 'Pink Team',
+    '_game_team_neutral': 'Neutral'
 };
 
 // Weapon name to icon file mapping
@@ -74,8 +74,6 @@ const weaponIcons = {
     'BombExplosionDamage': 'AssaultBomb.png'
 };
 
-// Kill feed callback is set up in DOMContentLoaded
-
 function fadeOutAndRemove(element, duration, delay) {
     setTimeout(function() {
         let startTime = null;
@@ -102,6 +100,8 @@ function fadeOutAndRemove(element, duration, delay) {
 
 function start() {
     client.request_feature_enable("kills_push");
+    client.request_feature_enable("flag_push");
+    client.request_feature_enable("bomb_push");
 }
 
 // Fetch HaloCaster connection info from VPS API for specific game
@@ -139,8 +139,10 @@ async function switchGame() {
     // Create new client and reconnect
     client = new websocket_client();
 
-    // Re-add callback for new client
+    // Re-add callbacks for new client
     client.add_message_recieved_callback('kill_feed_push', handleKillFeed);
+    client.add_message_recieved_callback('flag_capture_push', handleFlagCapture);
+    client.add_message_recieved_callback('bomb_plant_push', handleBombPlant);
 
     await connectToGame();
 }
@@ -157,37 +159,13 @@ async function connectToGame() {
     });
 }
 
-// Handle kill feed callback (extracted so we can re-add after game switch)
-function handleKillFeed(killData) {
-    const killer = killData.killer;
-    const killerTeam = killData.killer_team || '';
-    const victim = killData.victim;
-    const victimTeam = killData.victim_team || '';
-    const weapon = killData.weapon;
-
-    // Get team colors (default to white if no team)
-    const killerColor = teamColors[killerTeam] || '#FFFFFF';
-    const victimColor = teamColors[victimTeam] || '#FFFFFF';
-
-    // Get team class for background (based on killer's team)
-    const teamClass = teamClasses[killerTeam] || 'team-none';
-
-    // Get weapon icon
-    const weaponIcon = weaponIcons[weapon] || 'Guardians.png';
-
-    // Create kill feed entry
+// Add a feed entry to the container
+function addFeedEntry(innerHTML) {
     const entry = document.createElement('div');
-    entry.className = 'kill-entry ' + teamClass;
-    entry.id = 'kill_' + current_id;
+    entry.className = 'feed-entry';
+    entry.id = 'feed_' + current_id;
+    entry.innerHTML = innerHTML;
 
-    entry.innerHTML = `
-        <span class="victim" style="color: ${victimColor};">${victim}</span>
-        <span class="killed-text">killed by</span>
-        <span class="killer" style="color: ${killerColor};">${killer}</span>
-        <img class="weapon-icon" src="Weapons/${weaponIcon}" alt="${weapon}" />
-    `;
-
-    // Add to container (prepend so newest is on top)
     const container = document.getElementById('kill-feed-container');
     container.prepend(entry);
 
@@ -197,10 +175,73 @@ function handleKillFeed(killData) {
     fadeOutAndRemove(entry, 1000, 4000);
 
     // Limit to 5 visible entries
-    const entries = container.querySelectorAll('.kill-entry');
+    const entries = container.querySelectorAll('.feed-entry');
     if (entries.length > 5) {
         entries[entries.length - 1].remove();
     }
+}
+
+// Handle kill feed callback
+function handleKillFeed(killData) {
+    const killer = killData.killer;
+    const killerTeam = killData.killer_team || '';
+    const victim = killData.victim;
+    const victimTeam = killData.victim_team || '';
+    const weapon = killData.weapon;
+
+    // Get team colors (default to white for FFA)
+    const killerColor = teamColors[killerTeam] || '#FFFFFF';
+    const victimColor = teamColors[victimTeam] || '#FFFFFF';
+
+    // Get weapon icon
+    const weaponIcon = weaponIcons[weapon] || 'Guardians.png';
+
+    // Format: {killer} {weapon icon} {victim}
+    const html = `
+        <span class="player-name" style="color: ${killerColor};">${killer}</span>
+        <img class="weapon-icon" src="Weapons/${weaponIcon}" alt="${weapon}" />
+        <span class="player-name" style="color: ${victimColor};">${victim}</span>
+    `;
+
+    addFeedEntry(html);
+}
+
+// Handle flag capture
+function handleFlagCapture(data) {
+    const player = data.player;
+    const playerTeam = data.player_team || '';
+
+    // Get team color (default to white for FFA)
+    const playerColor = teamColors[playerTeam] || '#FFFFFF';
+    const teamName = teamNames[playerTeam] || 'their team';
+
+    // Format: {player} captured a flag for {team}
+    const html = `
+        <span class="player-name" style="color: ${playerColor};">${player}</span>
+        <span class="action-text">captured a flag for</span>
+        <span class="team-name" style="color: ${playerColor};">${teamName}</span>
+    `;
+
+    addFeedEntry(html);
+}
+
+// Handle bomb plant
+function handleBombPlant(data) {
+    const player = data.player;
+    const playerTeam = data.player_team || '';
+
+    // Get team color (default to white for FFA)
+    const playerColor = teamColors[playerTeam] || '#FFFFFF';
+    const teamName = teamNames[playerTeam] || 'their team';
+
+    // Format: {player} planted the bomb for {team}
+    const html = `
+        <span class="player-name" style="color: ${playerColor};">${player}</span>
+        <span class="action-text">planted the bomb for</span>
+        <span class="team-name" style="color: ${playerColor};">${teamName}</span>
+    `;
+
+    addFeedEntry(html);
 }
 
 // Populate game selector from VPS API
@@ -266,7 +307,9 @@ document.addEventListener("DOMContentLoaded", async function() {
     // Refresh game list every 30 seconds
     setInterval(populateGameSelector, 30000);
 
-    // Add callback and connect
+    // Add callbacks and connect
     client.add_message_recieved_callback('kill_feed_push', handleKillFeed);
+    client.add_message_recieved_callback('flag_capture_push', handleFlagCapture);
+    client.add_message_recieved_callback('bomb_plant_push', handleBombPlant);
     await connectToGame();
 });
