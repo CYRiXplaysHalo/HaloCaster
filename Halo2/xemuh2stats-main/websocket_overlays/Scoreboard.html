@@ -92,21 +92,9 @@
                 max-height: 22px;
             }
 
-            .player-emblem iframe {
+            .player-emblem canvas {
                 width: 22px;
                 height: 22px;
-                border: none;
-                pointer-events: none;
-                transform: scale(0.0859375); /* 22/256 = 0.0859375 */
-                transform-origin: top left;
-                width: 256px;
-                height: 256px;
-            }
-
-            .emblem-iframe-container {
-                width: 22px;
-                height: 22px;
-                overflow: hidden;
             }
 
             .dead-x {
@@ -601,7 +589,25 @@
                 if (player.is_dead) {
                     emblemDiv.innerHTML = '<span class="dead-x">X</span>';
                 } else if (player.emblem_url) {
-                    emblemDiv.innerHTML = `<div class="emblem-iframe-container"><iframe src="${player.emblem_url}" scrolling="no"></iframe></div>`;
+                    // Use canvas with crossOrigin for proper rendering
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 22;
+                    canvas.height = 22;
+                    emblemDiv.appendChild(canvas);
+
+                    const img = new Image();
+                    img.crossOrigin = 'anonymous';
+                    img.onload = function() {
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, 22, 22);
+                    };
+                    img.onerror = function() {
+                        // Fallback on error
+                        const ctx = canvas.getContext('2d');
+                        ctx.fillStyle = '#444';
+                        ctx.fillRect(0, 0, 22, 22);
+                    };
+                    img.src = player.emblem_url;
                 } else {
                     emblemDiv.innerHTML = '<span style="width:22px;height:22px;background:#444;border-radius:2px;display:inline-block;"></span>';
                 }
