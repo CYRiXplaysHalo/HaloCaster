@@ -249,11 +249,13 @@ namespace xemuh2stats
                         sftp_uploader.upload_stats(statsFilePath, identityFilePath);
 
                         // Send webhook notification after stats are exported
+                        string[] playerNames = real_time_cache.Select(p => p.GetPlayerName()).ToArray();
                         webhook_sender.NotifyStatsExported(
                             timestamp,
                             real_time_cache.Count,
                             Program.variant_details_cache.map_name,
-                            Program.variant_details_cache.game_type.ToString()
+                            Program.variant_details_cache.game_type.ToString(),
+                            playerNames
                         );
 
                         dump_lock = true;
