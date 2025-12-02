@@ -498,7 +498,7 @@
 
                 redHeader.style.display = hasRedPlayers ? 'flex' : 'none';
                 blueHeader.style.display = hasBluePlayers ? 'flex' : 'none';
-                teamGap.style.display = (hasRedPlayers && hasBluePlayers) ? 'block' : 'none';
+                teamGap.style.display = (hasRedPlayers || hasBluePlayers) ? 'block' : 'none';
 
                 // Update team headers
                 if (hasRedPlayers) {
