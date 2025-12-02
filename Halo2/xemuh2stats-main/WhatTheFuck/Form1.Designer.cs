@@ -1027,7 +1027,7 @@
             this.spectator_settings_group_box.Size = new System.Drawing.Size(400, 100);
             this.spectator_settings_group_box.TabIndex = 0;
             this.spectator_settings_group_box.TabStop = false;
-            this.spectator_settings_group_box.Text = "TCP Stream Settings";
+            this.spectator_settings_group_box.Text = "UDP Stream Settings";
             //
             // spectator_ip_label
             //
@@ -1036,7 +1036,7 @@
             this.spectator_ip_label.Name = "spectator_ip_label";
             this.spectator_ip_label.Size = new System.Drawing.Size(45, 13);
             this.spectator_ip_label.TabIndex = 0;
-            this.spectator_ip_label.Text = "Bind IP:";
+            this.spectator_ip_label.Text = "Target IP:";
             //
             // spectator_ip_text_box
             //
@@ -1044,7 +1044,7 @@
             this.spectator_ip_text_box.Name = "spectator_ip_text_box";
             this.spectator_ip_text_box.Size = new System.Drawing.Size(120, 20);
             this.spectator_ip_text_box.TabIndex = 1;
-            this.spectator_ip_text_box.Text = "0.0.0.0";
+            this.spectator_ip_text_box.Text = "127.0.0.1";
             //
             // spectator_port_label
             //

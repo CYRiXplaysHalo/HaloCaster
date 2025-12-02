@@ -918,18 +918,18 @@ namespace xemuh2stats
                         UpdateHookStatus("Step 6: Starting WebSocket server...");
                         websocket_communicator.start(websocket_bind_text_box.Text, websocket_bind_port_text_box.Text);
 
-                        UpdateHookStatus("Step 7: Starting player data streamer...");
+                        UpdateHookStatus("Step 7: Starting UDP player data streamer...");
                         // Auto-start streamer with settings from Spectator Mode tab
-                        string bindIp = spectator_ip_text_box.Text;
+                        string targetIp = spectator_ip_text_box.Text;
                         int streamerPort;
                         if (!int.TryParse(spectator_port_text_box.Text, out streamerPort))
                             streamerPort = 2222;
-                        player_data_streamer.start_server(bindIp, streamerPort);
+                        player_data_streamer.start_server(targetIp, streamerPort);
 
                         if (player_data_streamer.is_running())
                         {
                             spectator_start_button.Text = "Stop Streaming";
-                            spectator_status_label.Text = $"Status: Listening on {bindIp}:{streamerPort}";
+                            spectator_status_label.Text = $"Status: Sending to {targetIp}:{streamerPort}";
                             spectator_ip_text_box.Enabled = false;
                             spectator_port_text_box.Enabled = false;
                         }
@@ -1134,18 +1134,18 @@ namespace xemuh2stats
         {
             if (!player_data_streamer.is_running())
             {
-                // Start the streamer with configured IP and port
-                string bindIp = spectator_ip_text_box.Text;
+                // Start the UDP streamer with configured target IP and port
+                string targetIp = spectator_ip_text_box.Text;
                 int port;
                 if (!int.TryParse(spectator_port_text_box.Text, out port))
                     port = 2222;
 
-                player_data_streamer.start_server(bindIp, port);
+                player_data_streamer.start_server(targetIp, port);
 
                 if (player_data_streamer.is_running())
                 {
                     spectator_start_button.Text = "Stop Streaming";
-                    spectator_status_label.Text = $"Status: Listening on {bindIp}:{port}";
+                    spectator_status_label.Text = $"Status: Sending to {targetIp}:{port}";
                     spectator_ip_text_box.Enabled = false;
                     spectator_port_text_box.Enabled = false;
                 }
