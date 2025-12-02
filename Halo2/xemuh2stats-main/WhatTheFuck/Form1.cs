@@ -65,9 +65,8 @@ namespace xemuh2stats
 
             try
             {
-                // Note: emblem.html returns HTML with canvas rendering, not a direct image
-                // Players tab won't show emblems until a server-side image endpoint is added
-                string url = $"https://carnagereport.com/emblem.html?P={primaryColor}&S={secondaryColor}&EP={tertiaryColor}&ES={quaternaryColor}&EF={emblemForeground}&EB={emblemBackground}&ET=0";
+                // Direct PNG image endpoint for emblems
+                string url = $"https://h2emblem.carnagereport.workers.dev/P{primaryColor}-S{secondaryColor}-EP{tertiaryColor}-ES{quaternaryColor}-EF{emblemForeground}-EB{emblemBackground}-ET0.png";
 
                 using (WebClient client = new WebClient())
                 {
