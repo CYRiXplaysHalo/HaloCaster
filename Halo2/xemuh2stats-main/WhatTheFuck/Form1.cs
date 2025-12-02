@@ -28,6 +28,7 @@ using System.Numerics;
 using WhatTheFuck.extensions;
 using WhatTheFuck.objects;
 using System.Net;
+using static WhatTheFuck.classes.movement_logger;
 
 
 namespace xemuh2stats
@@ -218,6 +219,15 @@ namespace xemuh2stats
                         Program.variant_details_cache = variant_details.get();
                         Program.variant_details_cache.start_time = DateTime.Now;
                         time_lock = true;
+
+                        // Start movement logging when game begins
+                        movement_logger.start_logging();
+                    }
+
+                    // Record player positions during game
+                    if (movement_logger.is_logging())
+                    {
+                        movement_logger.record_positions();
                     }
                 }
                 else
@@ -244,6 +254,9 @@ namespace xemuh2stats
 
                         string statsFilePath = xls_generator.dump_game_to_sheet($"{timestamp}", real_time_cache, post_game_, Program.variant_details_cache);
                         string identityFilePath = xls_generator.dump_identity_to_sheet($"{timestamp}", real_time_cache.Count);
+
+                        // Export movement theater data to CSV
+                        string theaterFilePath = movement_logger.export_to_csv(timestamp);
 
                         // Upload stats via SFTP
                         sftp_uploader.upload_stats(statsFilePath, identityFilePath);

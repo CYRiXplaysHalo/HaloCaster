@@ -79,6 +79,137 @@ namespace WhatTheFuck.objects
             return yaw;
         }
 
+        public static float get_object_facing_pitch(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return 0f;
+
+            // Forward vector is at offset 0x3C (right after position at 0x30)
+            Vector3 forward = Program.memory.ReadStruct<Vector3>(unit_addr + 0x3C);
+
+            // Calculate pitch angle from forward vector (in radians)
+            // asin(Z) gives the angle from horizontal plane (positive = looking up, negative = looking down)
+            float pitch = (float)Math.Asin(forward.Z);
+
+            return pitch;
+        }
+
+        /// <summary>
+        /// Get both yaw and pitch angles at once (more efficient than calling both separately)
+        /// </summary>
+        public static (float yaw, float pitch) get_object_facing_angles(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return (0f, 0f);
+
+            // Forward vector is at offset 0x3C (right after position at 0x30)
+            Vector3 forward = Program.memory.ReadStruct<Vector3>(unit_addr + 0x3C);
+
+            // Calculate yaw (left/right) from X and Y components
+            float yaw = (float)Math.Atan2(forward.Y, forward.X);
+
+            // Calculate pitch (up/down) from Z component
+            float pitch = (float)Math.Asin(forward.Z);
+
+            return (yaw, pitch);
+        }
+
+        /// <summary>
+        /// Get the unit's velocity vector
+        /// </summary>
+        public static Vector3 get_object_velocity(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return Vector3.Zero;
+
+            // Velocity is at offset 0x68 in the object structure
+            Vector3 velocity = Program.memory.ReadStruct<Vector3>(unit_addr + 0x68);
+            return velocity;
+        }
+
+        /// <summary>
+        /// Check if unit is crouching (reads unit control flags)
+        /// </summary>
+        public static bool is_unit_crouching(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return false;
+
+            try
+            {
+                // Unit control flags at offset 0x198, crouch is typically bit 0 or in animation state
+                // Alternative: crouch state can be in animation index at 0x1C0
+                // Read the crouch animation blend value at offset 0x4AC (0 = standing, 1 = crouched)
+                float crouchBlend = Program.memory.ReadFloat(unit_addr + 0x4AC);
+                return crouchBlend > 0.5f;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Check if unit is airborne (jumping or falling)
+        /// </summary>
+        public static bool is_unit_airborne(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return false;
+
+            try
+            {
+                // Check if unit is on ground by reading the airborne ticks at offset 0x11E
+                // If > 0, unit has been in the air for that many ticks
+                short airborneTicks = Program.memory.ReadShort(unit_addr + 0x11E);
+                return airborneTicks > 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Get all player action states at once (more efficient)
+        /// </summary>
+        public static (bool isCrouching, bool isAirborne, string currentWeapon) get_unit_action_states(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return (false, false, "None");
+
+            try
+            {
+                // Crouch blend (0 = standing, 1 = crouched)
+                float crouchBlend = Program.memory.ReadFloat(unit_addr + 0x4AC);
+                bool isCrouching = crouchBlend > 0.5f;
+
+                // Airborne ticks
+                short airborneTicks = Program.memory.ReadShort(unit_addr + 0x11E);
+                bool isAirborne = airborneTicks > 0;
+
+                // Current weapon
+                string currentWeapon = unit_object_get_weapon_type(object_datum).ToString();
+
+                return (isCrouching, isAirborne, currentWeapon);
+            }
+            catch
+            {
+                return (false, false, "None");
+            }
+        }
 
         public static DamageReportingType unit_object_get_weapon_type(uint unit_datum)
         {
