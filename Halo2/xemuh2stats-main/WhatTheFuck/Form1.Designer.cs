@@ -181,7 +181,7 @@
             this.setup_tab_page.Padding = new System.Windows.Forms.Padding(3);
             this.setup_tab_page.Size = new System.Drawing.Size(768, 624);
             this.setup_tab_page.TabIndex = 2;
-            this.setup_tab_page.Text = "setup";
+            this.setup_tab_page.Text = "Setup";
             this.setup_tab_page.UseVisualStyleBackColor = true;
             // 
             // new_configuration_button
@@ -388,7 +388,7 @@
             this.disable_rendering_check_box.Name = "disable_rendering_check_box";
             this.disable_rendering_check_box.Size = new System.Drawing.Size(106, 17);
             this.disable_rendering_check_box.TabIndex = 1;
-            this.disable_rendering_check_box.Text = "disable rendering";
+            this.disable_rendering_check_box.Text = "Disable Rendering";
             this.disable_rendering_check_box.UseVisualStyleBackColor = true;
             this.disable_rendering_check_box.Visible = false;
             this.disable_rendering_check_box.CheckedChanged += new System.EventHandler(this.disable_rendering_check_box_CheckedChanged);
@@ -402,7 +402,7 @@
             this.profile_disabled_check_box.Name = "profile_disabled_check_box";
             this.profile_disabled_check_box.Size = new System.Drawing.Size(77, 17);
             this.profile_disabled_check_box.TabIndex = 0;
-            this.profile_disabled_check_box.Text = "Dedi mode";
+            this.profile_disabled_check_box.Text = "Dedi Mode";
             this.profile_disabled_check_box.UseVisualStyleBackColor = true;
             this.profile_disabled_check_box.CheckedChanged += new System.EventHandler(this.profile_disabled_check_box_CheckedChanged);
             // 
@@ -635,49 +635,49 @@
             // 
             // weapon_name_coluimn
             // 
-            this.weapon_name_coluimn.HeaderText = "name";
+            this.weapon_name_coluimn.HeaderText = "Weapon";
             this.weapon_name_coluimn.Name = "weapon_name_coluimn";
             this.weapon_name_coluimn.ReadOnly = true;
             this.weapon_name_coluimn.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             // 
             // weapon_kills_column
             // 
-            this.weapon_kills_column.HeaderText = "kills";
+            this.weapon_kills_column.HeaderText = "Kills";
             this.weapon_kills_column.Name = "weapon_kills_column";
             this.weapon_kills_column.ReadOnly = true;
             this.weapon_kills_column.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             // 
             // weapon_headshot_column
             // 
-            this.weapon_headshot_column.HeaderText = "head shot Kills";
+            this.weapon_headshot_column.HeaderText = "Headshot Kills";
             this.weapon_headshot_column.Name = "weapon_headshot_column";
             this.weapon_headshot_column.ReadOnly = true;
             this.weapon_headshot_column.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             // 
             // weapon_deaths_column
             // 
-            this.weapon_deaths_column.HeaderText = "deaths";
+            this.weapon_deaths_column.HeaderText = "Deaths";
             this.weapon_deaths_column.Name = "weapon_deaths_column";
             this.weapon_deaths_column.ReadOnly = true;
             this.weapon_deaths_column.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             // 
             // weapon_suicide_column
             // 
-            this.weapon_suicide_column.HeaderText = "suicide";
+            this.weapon_suicide_column.HeaderText = "Suicides";
             this.weapon_suicide_column.Name = "weapon_suicide_column";
             this.weapon_suicide_column.ReadOnly = true;
             this.weapon_suicide_column.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             // 
             // weapon_shots_fired_column
             // 
-            this.weapon_shots_fired_column.HeaderText = "shots fired";
+            this.weapon_shots_fired_column.HeaderText = "Shots Fired";
             this.weapon_shots_fired_column.Name = "weapon_shots_fired_column";
             this.weapon_shots_fired_column.ReadOnly = true;
             this.weapon_shots_fired_column.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             // 
             // weapon_shots_hit_column
             // 
-            this.weapon_shots_hit_column.HeaderText = "shots hit";
+            this.weapon_shots_hit_column.HeaderText = "Shots Hit";
             this.weapon_shots_hit_column.Name = "weapon_shots_hit_column";
             this.weapon_shots_hit_column.ReadOnly = true;
             this.weapon_shots_hit_column.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
@@ -691,7 +691,7 @@
             this.debug_tab.Padding = new System.Windows.Forms.Padding(3);
             this.debug_tab.Size = new System.Drawing.Size(768, 624);
             this.debug_tab.TabIndex = 3;
-            this.debug_tab.Text = "debug";
+            this.debug_tab.Text = "Debug";
             this.debug_tab.UseVisualStyleBackColor = true;
             // 
             // dump_stats_to_binary_button
@@ -720,27 +720,27 @@
             // 
             // asdf_1
             // 
-            this.asdf_1.HeaderText = "name";
+            this.asdf_1.HeaderText = "Name";
             this.asdf_1.Name = "asdf_1";
             // 
             // debug_index_column
             // 
-            this.debug_index_column.HeaderText = "player_index";
+            this.debug_index_column.HeaderText = "Player Index";
             this.debug_index_column.Name = "debug_index_column";
             // 
             // asdf_2
             // 
-            this.asdf_2.HeaderText = "game_addr";
+            this.asdf_2.HeaderText = "Game Address";
             this.asdf_2.Name = "asdf_2";
             // 
             // asdf_3
             // 
-            this.asdf_3.HeaderText = "medal_addr";
+            this.asdf_3.HeaderText = "Medal Address";
             this.asdf_3.Name = "asdf_3";
             // 
             // asdf_4
             // 
-            this.asdf_4.HeaderText = "weapon_addr";
+            this.asdf_4.HeaderText = "Weapon Address";
             this.asdf_4.Name = "asdf_4";
             // 
             // obs_tab_page
@@ -756,7 +756,7 @@
             this.obs_tab_page.Padding = new System.Windows.Forms.Padding(3);
             this.obs_tab_page.Size = new System.Drawing.Size(768, 624);
             this.obs_tab_page.TabIndex = 4;
-            this.obs_tab_page.Text = "obs configuration";
+            this.obs_tab_page.Text = "OBS Configuration";
             this.obs_tab_page.UseVisualStyleBackColor = true;
             // 
             // label10
@@ -990,7 +990,7 @@
             this.events_tab_page.Padding = new System.Windows.Forms.Padding(3);
             this.events_tab_page.Size = new System.Drawing.Size(768, 624);
             this.events_tab_page.TabIndex = 5;
-            this.events_tab_page.Text = "game events";
+            this.events_tab_page.Text = "Game Events";
             this.events_tab_page.UseVisualStyleBackColor = true;
             //
             // game_events_text_box
@@ -1115,7 +1115,7 @@
             this.theme_toggle_button.UseVisualStyleBackColor = true;
             this.theme_toggle_button.Click += new System.EventHandler(this.theme_toggle_button_Click);
             this.Name = "Form1";
-            this.Text = "I hate my life";
+            this.Text = "HaloCaster";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.Form1_FormClosing);
             this.main_tab_control.ResumeLayout(false);
             this.setup_tab_page.ResumeLayout(false);

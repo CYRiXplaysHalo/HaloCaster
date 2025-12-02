@@ -1166,45 +1166,72 @@ namespace xemuh2stats
             }
         }
 
-        // Dark mode toggle
-        private bool isDarkMode = true; // Default to dark mode
+        // Theme selection: 0 = Halo (default), 1 = Dark, 2 = Light
+        private int currentTheme = 0;
 
         private void theme_toggle_button_Click(object sender, EventArgs e)
         {
-            isDarkMode = !isDarkMode;
+            currentTheme = (currentTheme + 1) % 3;
             ApplyTheme();
         }
 
         private void ApplyTheme()
         {
             System.Drawing.Color backColor, foreColor, controlBackColor, gridBackColor, gridForeColor;
+            System.Drawing.Color accentColor, buttonBackColor, buttonHoverColor, headerBackColor;
 
-            if (isDarkMode)
+            switch (currentTheme)
             {
-                backColor = System.Drawing.Color.FromArgb(30, 30, 30);
-                foreColor = System.Drawing.Color.White;
-                controlBackColor = System.Drawing.Color.FromArgb(45, 45, 48);
-                gridBackColor = System.Drawing.Color.FromArgb(37, 37, 38);
-                gridForeColor = System.Drawing.Color.White;
-                theme_toggle_button.Text = "☀";
-            }
-            else
-            {
-                backColor = SystemColors.Control;
-                foreColor = SystemColors.ControlText;
-                controlBackColor = SystemColors.Window;
-                gridBackColor = SystemColors.Window;
-                gridForeColor = SystemColors.ControlText;
-                theme_toggle_button.Text = "🌙";
+                case 0: // Halo Theme (Default) - Dark with teal/cyan accents
+                    backColor = System.Drawing.Color.FromArgb(18, 22, 28);           // Deep space black
+                    foreColor = System.Drawing.Color.FromArgb(220, 230, 240);        // Soft white
+                    controlBackColor = System.Drawing.Color.FromArgb(28, 35, 45);    // Darker control bg
+                    gridBackColor = System.Drawing.Color.FromArgb(22, 28, 38);       // Grid background
+                    gridForeColor = System.Drawing.Color.FromArgb(200, 215, 225);    // Grid text
+                    accentColor = System.Drawing.Color.FromArgb(0, 180, 216);        // Halo teal/cyan
+                    buttonBackColor = System.Drawing.Color.FromArgb(0, 140, 168);    // Button teal
+                    buttonHoverColor = System.Drawing.Color.FromArgb(0, 200, 230);   // Hover teal
+                    headerBackColor = System.Drawing.Color.FromArgb(12, 16, 22);     // Header dark
+                    theme_toggle_button.Text = "◆";
+                    break;
+
+                case 1: // Dark Theme
+                    backColor = System.Drawing.Color.FromArgb(30, 30, 30);
+                    foreColor = System.Drawing.Color.White;
+                    controlBackColor = System.Drawing.Color.FromArgb(45, 45, 48);
+                    gridBackColor = System.Drawing.Color.FromArgb(37, 37, 38);
+                    gridForeColor = System.Drawing.Color.White;
+                    accentColor = System.Drawing.Color.FromArgb(100, 100, 100);
+                    buttonBackColor = System.Drawing.Color.FromArgb(60, 60, 65);
+                    buttonHoverColor = System.Drawing.Color.FromArgb(80, 80, 85);
+                    headerBackColor = System.Drawing.Color.FromArgb(25, 25, 25);
+                    theme_toggle_button.Text = "☀";
+                    break;
+
+                default: // Light Theme
+                    backColor = SystemColors.Control;
+                    foreColor = SystemColors.ControlText;
+                    controlBackColor = SystemColors.Window;
+                    gridBackColor = SystemColors.Window;
+                    gridForeColor = SystemColors.ControlText;
+                    accentColor = System.Drawing.Color.FromArgb(0, 120, 215);
+                    buttonBackColor = SystemColors.Control;
+                    buttonHoverColor = SystemColors.ControlLight;
+                    headerBackColor = SystemColors.Control;
+                    theme_toggle_button.Text = "🌙";
+                    break;
             }
 
             this.BackColor = backColor;
             this.ForeColor = foreColor;
 
-            ApplyThemeToControls(this.Controls, backColor, foreColor, controlBackColor, gridBackColor, gridForeColor);
+            ApplyThemeToControls(this.Controls, backColor, foreColor, controlBackColor, gridBackColor, gridForeColor, accentColor, buttonBackColor, headerBackColor);
         }
 
-        private void ApplyThemeToControls(System.Windows.Forms.Control.ControlCollection controls, System.Drawing.Color backColor, System.Drawing.Color foreColor, System.Drawing.Color controlBackColor, System.Drawing.Color gridBackColor, System.Drawing.Color gridForeColor)
+        private void ApplyThemeToControls(System.Windows.Forms.Control.ControlCollection controls,
+            System.Drawing.Color backColor, System.Drawing.Color foreColor, System.Drawing.Color controlBackColor,
+            System.Drawing.Color gridBackColor, System.Drawing.Color gridForeColor,
+            System.Drawing.Color accentColor, System.Drawing.Color buttonBackColor, System.Drawing.Color headerBackColor)
         {
             foreach (System.Windows.Forms.Control control in controls)
             {
@@ -1214,43 +1241,97 @@ namespace xemuh2stats
                     dgv.ForeColor = gridForeColor;
                     dgv.DefaultCellStyle.BackColor = gridBackColor;
                     dgv.DefaultCellStyle.ForeColor = gridForeColor;
-                    dgv.ColumnHeadersDefaultCellStyle.BackColor = backColor;
-                    dgv.ColumnHeadersDefaultCellStyle.ForeColor = foreColor;
+                    dgv.DefaultCellStyle.SelectionBackColor = accentColor;
+                    dgv.DefaultCellStyle.SelectionForeColor = System.Drawing.Color.White;
+                    dgv.ColumnHeadersDefaultCellStyle.BackColor = headerBackColor;
+                    dgv.ColumnHeadersDefaultCellStyle.ForeColor = currentTheme == 0 ? accentColor : foreColor;
+                    dgv.ColumnHeadersDefaultCellStyle.Font = new System.Drawing.Font("Segoe UI Semibold", 9F);
                     dgv.EnableHeadersVisualStyles = false;
+                    dgv.GridColor = currentTheme == 0 ? System.Drawing.Color.FromArgb(40, 50, 65) : System.Drawing.Color.FromArgb(60, 60, 60);
+                    dgv.BorderStyle = BorderStyle.None;
                 }
-                else if (control is System.Windows.Forms.TextBox || control is ComboBox || control is RichTextBox)
+                else if (control is System.Windows.Forms.TextBox tb)
                 {
-                    control.BackColor = controlBackColor;
-                    control.ForeColor = foreColor;
+                    tb.BackColor = controlBackColor;
+                    tb.ForeColor = foreColor;
+                    tb.BorderStyle = BorderStyle.FixedSingle;
+                }
+                else if (control is ComboBox cb)
+                {
+                    cb.BackColor = controlBackColor;
+                    cb.ForeColor = foreColor;
+                    cb.FlatStyle = FlatStyle.Flat;
+                }
+                else if (control is RichTextBox rtb)
+                {
+                    rtb.BackColor = controlBackColor;
+                    rtb.ForeColor = foreColor;
+                    rtb.BorderStyle = BorderStyle.None;
                 }
                 else if (control is Button btn)
                 {
                     if (btn != theme_toggle_button)
                     {
-                        btn.BackColor = controlBackColor;
-                        btn.ForeColor = foreColor;
+                        btn.BackColor = buttonBackColor;
+                        btn.ForeColor = currentTheme == 0 ? System.Drawing.Color.White : foreColor;
                         btn.FlatStyle = FlatStyle.Flat;
-                        btn.FlatAppearance.BorderColor = System.Drawing.Color.Gray;
+                        btn.FlatAppearance.BorderColor = currentTheme == 0 ? accentColor : System.Drawing.Color.Gray;
+                        btn.FlatAppearance.BorderSize = currentTheme == 0 ? 1 : 1;
+
+                        // Special styling for launch button
+                        if (btn == xemu_launch_button)
+                        {
+                            btn.BackColor = currentTheme == 0 ? System.Drawing.Color.FromArgb(0, 160, 190) : buttonBackColor;
+                            btn.Font = new System.Drawing.Font("Segoe UI Semibold", 14F);
+                        }
                     }
                 }
-                else if (control is TabControl || control is TabPage || control is GroupBox || control is Panel)
+                else if (control is TabControl tc)
                 {
-                    control.BackColor = backColor;
-                    control.ForeColor = foreColor;
+                    tc.BackColor = backColor;
+                    tc.ForeColor = foreColor;
                 }
-                else if (control is Label || control is CheckBox || control is LinkLabel)
+                else if (control is TabPage tp)
                 {
-                    control.ForeColor = foreColor;
+                    tp.BackColor = backColor;
+                    tp.ForeColor = foreColor;
+                }
+                else if (control is GroupBox gb)
+                {
+                    gb.BackColor = backColor;
+                    gb.ForeColor = currentTheme == 0 ? accentColor : foreColor;
+                }
+                else if (control is Panel pnl)
+                {
+                    pnl.BackColor = backColor;
+                    pnl.ForeColor = foreColor;
+                }
+                else if (control is Label lbl)
+                {
+                    lbl.ForeColor = foreColor;
+                }
+                else if (control is CheckBox chk)
+                {
+                    chk.ForeColor = foreColor;
+                }
+                else if (control is LinkLabel ll)
+                {
+                    ll.LinkColor = accentColor;
+                    ll.VisitedLinkColor = accentColor;
                 }
                 else if (control is StatusStrip ss)
                 {
-                    ss.BackColor = backColor;
+                    ss.BackColor = headerBackColor;
                     ss.ForeColor = foreColor;
+                    foreach (ToolStripItem item in ss.Items)
+                    {
+                        item.ForeColor = currentTheme == 0 ? System.Drawing.Color.FromArgb(180, 200, 210) : foreColor;
+                    }
                 }
 
                 if (control.HasChildren)
                 {
-                    ApplyThemeToControls(control.Controls, backColor, foreColor, controlBackColor, gridBackColor, gridForeColor);
+                    ApplyThemeToControls(control.Controls, backColor, foreColor, controlBackColor, gridBackColor, gridForeColor, accentColor, buttonBackColor, headerBackColor);
                 }
             }
         }
