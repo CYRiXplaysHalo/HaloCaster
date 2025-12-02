@@ -51,8 +51,10 @@ namespace WhatTheFuck.classes
             "EmblemFg,EmblemBg,ColorPrimary,ColorSecondary,ColorTertiary,ColorQuaternary," +
             "PosX,PosY,PosZ,VelX,VelY,VelZ,Speed," +
             "Yaw,Pitch,YawDeg,PitchDeg," +
+            "IsDead,RespawnTimer," +
             "IsCrouching,CrouchBlend,IsAirborne,AirborneTicks," +
             "WeaponSlot,CurrentWeapon,FragGrenades,PlasmaGrenades," +
+            "Kills,Deaths,Assists," +
             "Event";
 
         public static void set_bind_ip(string ip) => _targetIp = ip;
@@ -221,12 +223,24 @@ namespace WhatTheFuck.classes
             int tertiaryColor = (int)realTimePlayer.player.profile_traits.profile.tertiary_color;
             int quaternaryColor = (int)realTimePlayer.player.profile_traits.profile.quaternary_color;
 
-            // Get position
-            Vector3 position = game_state_object.get_object_position(gameStatePlayer.unit_index);
-            if (position == Vector3.Zero) return null;
+            // Get alive/dead state
+            bool isDead = gameStatePlayer.respawn_time != 0;
+            int respawnTimer = isDead ? gameStatePlayer.field_160 : 0;
+
+            // Get score stats
+            int kills = realTimePlayer.game_stats.kills;
+            int deaths = realTimePlayer.game_stats.deaths;
+            int assists = realTimePlayer.game_stats.assists;
+
+            // Get position (may be zero if dead, but still output the row)
+            Vector3 position = isDead ? Vector3.Zero : game_state_object.get_object_position(gameStatePlayer.unit_index);
 
             // Get facing angles
-            var (yaw, pitch) = game_state_object.get_object_facing_angles(gameStatePlayer.unit_index);
+            float yaw = 0, pitch = 0;
+            if (!isDead)
+            {
+                (yaw, pitch) = game_state_object.get_object_facing_angles(gameStatePlayer.unit_index);
+            }
             float yawDeg = yaw * (180f / (float)Math.PI);
             float pitchDeg = pitch * (180f / (float)Math.PI);
 
@@ -257,18 +271,22 @@ namespace WhatTheFuck.classes
                 "{5},{6},{7},{8},{9},{10}," + // Emblem and colors
                 "{11:F4},{12:F4},{13:F4},{14:F4},{15:F4},{16:F4},{17:F4}," + // Position, Velocity, Speed
                 "{18:F4},{19:F4},{20:F2},{21:F2}," + // Yaw, Pitch (rad and deg)
-                "{22},{23:F3},{24},{25}," +   // Crouch, CrouchBlend, Airborne, AirborneTicks
-                "{26},{27},{28},{29}," +      // WeaponSlot, Weapon, Frags, Plasmas
-                "{30}",                        // Event
+                "{22},{23}," +                // IsDead, RespawnTimer
+                "{24},{25:F3},{26},{27}," +   // Crouch, CrouchBlend, Airborne, AirborneTicks
+                "{28},{29},{30},{31}," +      // WeaponSlot, Weapon, Frags, Plasmas
+                "{32},{33},{34}," +           // Kills, Deaths, Assists
+                "{35}",                        // Event
                 timestamp, Escape(playerName), team, xboxId, machineId,
                 emblemFg, emblemBg, primaryColor, secondaryColor, tertiaryColor, quaternaryColor,
                 position.X, position.Y, position.Z,
                 actionStates.velocity.X, actionStates.velocity.Y, actionStates.velocity.Z, speed,
                 yaw, pitch, yawDeg, pitchDeg,
+                isDead, respawnTimer,
                 actionStates.isCrouching, actionStates.crouchBlend,
                 actionStates.isAirborne, actionStates.airborneTicks,
                 actionStates.weaponSlot, Escape(actionStates.currentWeapon),
                 actionStates.fragGrenades, actionStates.plasmaGrenades,
+                kills, deaths, assists,
                 eventStr);
         }
 
