@@ -213,7 +213,7 @@ namespace WhatTheFuck.classes
 
             // Get profile data
             var realTimePlayer = real_time_player_stats.get(playerIndex);
-            int team = realTimePlayer.player.team_index;
+            int team = (int)realTimePlayer.player.team_index;
             int emblemFg = (int)realTimePlayer.player.profile_traits.profile.emblem_info.foreground_emblem;
             int emblemBg = (int)realTimePlayer.player.profile_traits.profile.emblem_info.background_emblem;
             int primaryColor = (int)realTimePlayer.player.profile_traits.profile.primary_color;
