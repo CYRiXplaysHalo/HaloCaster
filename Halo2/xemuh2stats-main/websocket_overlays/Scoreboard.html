@@ -297,11 +297,27 @@
             // Track player states to avoid unnecessary DOM updates
             let playerRowCache = new Map();
 
+            // Detect if running as local file (file:// protocol)
+            const isLocalFile = window.location.protocol === 'file:';
+
             // Populate game selector from VPS API
             let gameSelectorInitialized = false;
             async function populateGameSelector() {
                 const gameSelect = document.getElementById('game-select');
                 const previousValue = gameSelect.value;
+
+                // Skip API calls when running as local file
+                if (isLocalFile) {
+                    if (!gameSelectorInitialized) {
+                        gameSelect.innerHTML = '<option value="1">Local Mode</option>';
+                        gameSelectorInitialized = true;
+                        gameSelect.addEventListener('change', (e) => {
+                            currentGame = e.target.value;
+                            switchGame();
+                        });
+                    }
+                    return;
+                }
 
                 try {
                     const response = await fetch('/api/halocaster');
@@ -366,6 +382,11 @@
                 const urlPort = urlParams.get('port');
                 if (urlHost) {
                     return { host: urlHost, port: urlPort || '3333' };
+                }
+
+                // Skip API calls when running as local file - use config.js directly
+                if (isLocalFile) {
+                    return { host: window.config.host, port: window.config.port };
                 }
 
                 try {
