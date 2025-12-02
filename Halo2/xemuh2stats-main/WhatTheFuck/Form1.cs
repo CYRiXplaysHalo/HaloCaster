@@ -29,6 +29,7 @@ using WhatTheFuck.extensions;
 using WhatTheFuck.objects;
 using System.Net;
 using static WhatTheFuck.classes.movement_logger;
+using static WhatTheFuck.classes.player_data_streamer;
 
 
 namespace xemuh2stats
@@ -228,6 +229,12 @@ namespace xemuh2stats
                     if (movement_logger.is_logging())
                     {
                         movement_logger.record_positions();
+                    }
+
+                    // Broadcast player data to connected TCP clients
+                    if (player_data_streamer.is_running())
+                    {
+                        player_data_streamer.broadcast_player_data();
                     }
                 }
                 else
@@ -897,6 +904,10 @@ namespace xemuh2stats
 
                         UpdateHookStatus("Step 6: Starting WebSocket server...");
                         websocket_communicator.start(websocket_bind_text_box.Text, websocket_bind_port_text_box.Text);
+
+                        UpdateHookStatus("Step 7: Starting player data streamer on port 2222...");
+                        player_data_streamer.start_server(2222);
+
                         UpdateHookStatus("Ready - Hooked");
                     }
                     catch (Exception ex)
@@ -1029,6 +1040,9 @@ namespace xemuh2stats
 
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
         {
+            // Stop the player data streamer
+            player_data_streamer.stop_server();
+
             if(xemu_proccess?.HasExited == false)
                 xemu_proccess.Kill();
         }
