@@ -263,18 +263,18 @@
         </div>
 
         <div id="scoreboard-container">
-            <!-- Red Team Header -->
-            <div class="team-header red">
+            <!-- Red Team Header (hidden until data exists) -->
+            <div class="team-header red" id="red-team-header" style="display:none;">
                 <span class="team-name" id="red-team-name">Red Team</span>
                 <span class="team-score" id="red-team-score">0</span>
             </div>
-            <!-- Blue Team Header -->
-            <div class="team-header blue">
+            <!-- Blue Team Header (hidden until data exists) -->
+            <div class="team-header blue" id="blue-team-header" style="display:none;">
                 <span class="team-name" id="blue-team-name">Blue Team</span>
                 <span class="team-score" id="blue-team-score">0</span>
             </div>
-            <!-- Gap -->
-            <div class="team-gap"></div>
+            <!-- Gap (hidden until both teams exist) -->
+            <div class="team-gap" id="team-gap" style="display:none;"></div>
             <!-- Players Section -->
             <div id="players-section" class="players-section">
                 <!-- Dynamic player rows -->
@@ -487,13 +487,26 @@
                 const gameType = redTeamData?.game_type || blueTeamData?.game_type;
                 const useTimeFormat = isTimeBasedGameType(gameType);
 
+                // Check if teams have players
+                const hasRedPlayers = redTeamData?.players?.length > 0;
+                const hasBluePlayers = blueTeamData?.players?.length > 0;
+
+                // Show/hide team headers based on whether they have players
+                const redHeader = document.getElementById('red-team-header');
+                const blueHeader = document.getElementById('blue-team-header');
+                const teamGap = document.getElementById('team-gap');
+
+                redHeader.style.display = hasRedPlayers ? 'flex' : 'none';
+                blueHeader.style.display = hasBluePlayers ? 'flex' : 'none';
+                teamGap.style.display = (hasRedPlayers && hasBluePlayers) ? 'block' : 'none';
+
                 // Update team headers
-                if (redTeamData) {
+                if (hasRedPlayers) {
                     document.getElementById('red-team-name').textContent = redTeamData.team_name || 'Red Team';
                     const redScore = redTeamData.team_score || 0;
                     document.getElementById('red-team-score').textContent = useTimeFormat ? formatTime(redScore) : redScore;
                 }
-                if (blueTeamData) {
+                if (hasBluePlayers) {
                     document.getElementById('blue-team-name').textContent = blueTeamData.team_name || 'Blue Team';
                     const blueScore = blueTeamData.team_score || 0;
                     document.getElementById('blue-team-score').textContent = useTimeFormat ? formatTime(blueScore) : blueScore;
