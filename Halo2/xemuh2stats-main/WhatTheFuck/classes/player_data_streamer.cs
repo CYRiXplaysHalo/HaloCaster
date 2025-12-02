@@ -13,7 +13,7 @@ using WhatTheFuck.objects;
 namespace WhatTheFuck.classes
 {
     /// <summary>
-    /// Streams player data over TCP and saves to CSV file
+    /// Full spectator mode - streams comprehensive player data over TCP
     /// </summary>
     public static class player_data_streamer
     {
@@ -32,65 +32,45 @@ namespace WhatTheFuck.classes
         private static string _bindIp = "0.0.0.0";
         private static int _port = 2222;
 
+        // State tracking for event detection
+        private static Dictionary<string, PlayerState> _previousStates = new Dictionary<string, PlayerState>();
+
+        private class PlayerState
+        {
+            public ushort ShotsFired;
+            public bool WasAirborne;
+            public byte FragGrenades;
+            public byte PlasmaGrenades;
+            public string Weapon;
+            public byte WeaponSlot;
+        }
+
         /// <summary>
-        /// CSV Header line sent to new clients and written to file
+        /// CSV Header with all spectator data fields
         /// </summary>
         private static readonly string CSV_HEADER =
-            "PlayerName,Team,XboxIdentifier,MachineIdentifier," +
-            "EmblemForeground,EmblemBackground,PrimaryColor,SecondaryColor,TertiaryColor,QuaternaryColor," +
-            "X,Y,Z,FacingYaw,FacingPitch," +
-            "IsCrouching,IsAirborne,CurrentWeapon,Timestamp";
+            "Timestamp,PlayerName,Team,XboxId,MachineId," +
+            "EmblemFg,EmblemBg,ColorPrimary,ColorSecondary,ColorTertiary,ColorQuaternary," +
+            "PosX,PosY,PosZ,VelX,VelY,VelZ,Speed," +
+            "Yaw,Pitch,YawDeg,PitchDeg," +
+            "IsCrouching,CrouchBlend,IsAirborne,AirborneTicks," +
+            "WeaponSlot,CurrentWeapon,FragGrenades,PlasmaGrenades," +
+            "Event";
 
-        /// <summary>
-        /// Set the bind IP address
-        /// </summary>
-        public static void set_bind_ip(string ip)
-        {
-            _bindIp = ip;
-        }
+        public static void set_bind_ip(string ip) => _bindIp = ip;
+        public static void set_port(int port) => _port = port;
+        public static string get_bind_ip() => _bindIp;
+        public static int get_port() => _port;
 
-        /// <summary>
-        /// Set the port
-        /// </summary>
-        public static void set_port(int port)
-        {
-            _port = port;
-        }
+        public static void start_server() => start_server(_bindIp, _port);
 
-        /// <summary>
-        /// Get the current bind IP
-        /// </summary>
-        public static string get_bind_ip()
-        {
-            return _bindIp;
-        }
-
-        /// <summary>
-        /// Get the current port
-        /// </summary>
-        public static int get_port()
-        {
-            return _port;
-        }
-
-        /// <summary>
-        /// Start the TCP server
-        /// </summary>
-        public static void start_server()
-        {
-            start_server(_bindIp, _port);
-        }
-
-        /// <summary>
-        /// Start the TCP server on specified IP and port
-        /// </summary>
         public static void start_server(string bindIp, int port)
         {
-            if (_isRunning)
-                return;
+            if (_isRunning) return;
 
             _bindIp = bindIp;
             _port = port;
+            _previousStates.Clear();
 
             try
             {
@@ -99,39 +79,26 @@ namespace WhatTheFuck.classes
                 _listener.Start();
                 _isRunning = true;
 
-                // Start accepting clients in a background thread
                 _acceptThread = new Thread(AcceptClients);
                 _acceptThread.IsBackground = true;
                 _acceptThread.Start();
 
-                Console.WriteLine($"Player data streamer started on {bindIp}:{port}");
+                Console.WriteLine($"Spectator streamer started on {bindIp}:{port}");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Failed to start player data streamer: {ex.Message}");
+                Console.WriteLine($"Failed to start spectator streamer: {ex.Message}");
             }
         }
 
-        /// <summary>
-        /// Start the TCP server (legacy overload)
-        /// </summary>
-        public static void start_server(int port)
-        {
-            start_server("0.0.0.0", port);
-        }
+        public static void start_server(int port) => start_server("0.0.0.0", port);
 
-        /// <summary>
-        /// Stop the TCP server and close CSV file
-        /// </summary>
         public static void stop_server()
         {
             _isRunning = false;
+            _previousStates.Clear();
 
-            try
-            {
-                _listener?.Stop();
-            }
-            catch { }
+            try { _listener?.Stop(); } catch { }
 
             lock (_clientLock)
             {
@@ -142,13 +109,9 @@ namespace WhatTheFuck.classes
                 _connectedClients.Clear();
             }
 
-            // Close CSV file
             stop_csv_logging();
         }
 
-        /// <summary>
-        /// Start logging to a new CSV file
-        /// </summary>
         public static void start_csv_logging(string timestamp)
         {
             try
@@ -162,8 +125,9 @@ namespace WhatTheFuck.classes
                 _csvWriter.WriteLine(CSV_HEADER);
                 _csvWriter.Flush();
                 _csvHeaderWritten = true;
+                _previousStates.Clear();
 
-                Console.WriteLine($"Started CSV logging to: {_csvFilePath}");
+                Console.WriteLine($"Started spectator CSV logging to: {_csvFilePath}");
             }
             catch (Exception ex)
             {
@@ -171,9 +135,6 @@ namespace WhatTheFuck.classes
             }
         }
 
-        /// <summary>
-        /// Stop CSV logging and close file
-        /// </summary>
         public static void stop_csv_logging()
         {
             try
@@ -186,24 +147,15 @@ namespace WhatTheFuck.classes
 
                 if (!string.IsNullOrEmpty(_csvFilePath))
                 {
-                    Console.WriteLine($"Stopped CSV logging. File saved to: {_csvFilePath}");
+                    Console.WriteLine($"Stopped CSV logging: {_csvFilePath}");
                     _csvFilePath = null;
                 }
             }
             catch { }
         }
 
-        /// <summary>
-        /// Get the current CSV file path
-        /// </summary>
-        public static string get_csv_path()
-        {
-            return _csvFilePath;
-        }
+        public static string get_csv_path() => _csvFilePath;
 
-        /// <summary>
-        /// Accept incoming client connections
-        /// </summary>
         private static void AcceptClients()
         {
             while (_isRunning)
@@ -218,7 +170,7 @@ namespace WhatTheFuck.classes
                             _connectedClients.Add(client);
                         }
 
-                        // Send CSV header to new client
+                        // Send header to new client
                         try
                         {
                             var stream = client.GetStream();
@@ -227,38 +179,33 @@ namespace WhatTheFuck.classes
                         }
                         catch { }
 
-                        Console.WriteLine($"Client connected. Total clients: {_connectedClients.Count}");
+                        Console.WriteLine($"Spectator client connected. Total: {_connectedClients.Count}");
                     }
                     else
                     {
-                        Thread.Sleep(100);
+                        Thread.Sleep(50);
                     }
                 }
                 catch
                 {
                     if (!_isRunning) break;
-                    Thread.Sleep(100);
+                    Thread.Sleep(50);
                 }
             }
         }
 
         /// <summary>
-        /// Broadcast current player data to all connected clients and write to CSV
+        /// Broadcast full spectator data for all players
         /// </summary>
         public static void broadcast_player_data()
         {
-            if (!_isRunning)
-                return;
-
-            // Skip if no clients connected and no CSV file open
-            if (_connectedClients.Count == 0 && _csvWriter == null)
-                return;
+            if (!_isRunning) return;
+            if (_connectedClients.Count == 0 && _csvWriter == null) return;
 
             try
             {
                 int playerCount = Program.memory.ReadInt(Program.game_state_resolver["game_state_players"].address + 0x3C);
-                DateTime now = DateTime.Now;
-                string timestamp = now.ToString("yyyy-MM-dd HH:mm:ss.fff");
+                string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
 
                 StringBuilder dataBuilder = new StringBuilder();
 
@@ -266,94 +213,19 @@ namespace WhatTheFuck.classes
                 {
                     try
                     {
-                        var gameStatePlayer = game_state_player.get(i);
-                        string playerName = game_state_player.name(i);
-
-                        if (string.IsNullOrWhiteSpace(playerName))
-                            continue;
-
-                        // Skip if player has no valid unit (dead or not spawned)
-                        if (gameStatePlayer.unit_index == uint.MaxValue)
-                            continue;
-
-                        // Get Xbox ID
-                        string xboxId = gameStatePlayer.identifier.ToString("X16");
-
-                        // Get Machine ID
-                        string machineId;
-                        unsafe
-                        {
-                            byte[] machineIdBytes = new byte[6];
-                            for (int j = 0; j < 6; j++)
-                                machineIdBytes[j] = gameStatePlayer.machine_identifier[j];
-                            machineId = BitConverter.ToString(machineIdBytes).Replace("-", "");
-                        }
-
-                        // Get team from real time stats
-                        var realTimePlayer = real_time_player_stats.get(i);
-                        string team = realTimePlayer.player.team_index.ToString();
-
-                        // Get emblem data
-                        int emblemFg = (int)realTimePlayer.player.profile_traits.profile.emblem_info.foreground_emblem;
-                        int emblemBg = (int)realTimePlayer.player.profile_traits.profile.emblem_info.background_emblem;
-
-                        // Get color data
-                        int primaryColor = (int)realTimePlayer.player.profile_traits.profile.primary_color;
-                        int secondaryColor = (int)realTimePlayer.player.profile_traits.profile.secondary_color;
-                        int tertiaryColor = (int)realTimePlayer.player.profile_traits.profile.tertiary_color;
-                        int quaternaryColor = (int)realTimePlayer.player.profile_traits.profile.quaternary_color;
-
-                        // Get position
-                        Vector3 position = game_state_object.get_object_position(gameStatePlayer.unit_index);
-
-                        // Skip if position is invalid
-                        if (position == Vector3.Zero)
-                            continue;
-
-                        // Get facing angles
-                        var (facingYaw, facingPitch) = game_state_object.get_object_facing_angles(gameStatePlayer.unit_index);
-
-                        // Get action states
-                        var (isCrouching, isAirborne, currentWeapon) = game_state_object.get_unit_action_states(gameStatePlayer.unit_index);
-
-                        // Build CSV line
-                        string csvLine =
-                            $"{EscapeCsvField(playerName)}," +
-                            $"{team}," +
-                            $"{xboxId}," +
-                            $"{machineId}," +
-                            $"{emblemFg}," +
-                            $"{emblemBg}," +
-                            $"{primaryColor}," +
-                            $"{secondaryColor}," +
-                            $"{tertiaryColor}," +
-                            $"{quaternaryColor}," +
-                            $"{position.X:F4}," +
-                            $"{position.Y:F4}," +
-                            $"{position.Z:F4}," +
-                            $"{facingYaw:F4}," +
-                            $"{facingPitch:F4}," +
-                            $"{isCrouching}," +
-                            $"{isAirborne}," +
-                            $"{EscapeCsvField(currentWeapon)}," +
-                            $"{timestamp}";
-
-                        dataBuilder.AppendLine(csvLine);
+                        string line = BuildPlayerDataLine(i, timestamp);
+                        if (!string.IsNullOrEmpty(line))
+                            dataBuilder.AppendLine(line);
                     }
-                    catch
-                    {
-                        // Skip this player if there's an error
-                    }
+                    catch { }
                 }
 
-                // Broadcast to all connected clients and write to CSV
                 if (dataBuilder.Length > 0)
                 {
                     string data = dataBuilder.ToString();
                     byte[] dataBytes = Encoding.UTF8.GetBytes(data);
                     BroadcastToClients(dataBytes);
 
-                    // Write to CSV file
                     if (_csvWriter != null)
                     {
                         try
@@ -365,15 +237,152 @@ namespace WhatTheFuck.classes
                     }
                 }
             }
-            catch
-            {
-                // Ignore errors during broadcast
-            }
+            catch { }
         }
 
-        /// <summary>
-        /// Send data to all connected clients, removing disconnected ones
-        /// </summary>
+        private static string BuildPlayerDataLine(int playerIndex, string timestamp)
+        {
+            var gameStatePlayer = game_state_player.get(playerIndex);
+            string playerName = game_state_player.name(playerIndex);
+
+            if (string.IsNullOrWhiteSpace(playerName)) return null;
+            if (gameStatePlayer.unit_index == uint.MaxValue) return null;
+
+            // Get Xbox ID and Machine ID
+            string xboxId = gameStatePlayer.identifier.ToString("X16");
+            string machineId;
+            unsafe
+            {
+                byte[] machineIdBytes = new byte[6];
+                for (int j = 0; j < 6; j++)
+                    machineIdBytes[j] = gameStatePlayer.machine_identifier[j];
+                machineId = BitConverter.ToString(machineIdBytes).Replace("-", "");
+            }
+
+            // Get profile data
+            var realTimePlayer = real_time_player_stats.get(playerIndex);
+            int team = realTimePlayer.player.team_index;
+            int emblemFg = (int)realTimePlayer.player.profile_traits.profile.emblem_info.foreground_emblem;
+            int emblemBg = (int)realTimePlayer.player.profile_traits.profile.emblem_info.background_emblem;
+            int primaryColor = (int)realTimePlayer.player.profile_traits.profile.primary_color;
+            int secondaryColor = (int)realTimePlayer.player.profile_traits.profile.secondary_color;
+            int tertiaryColor = (int)realTimePlayer.player.profile_traits.profile.tertiary_color;
+            int quaternaryColor = (int)realTimePlayer.player.profile_traits.profile.quaternary_color;
+
+            // Get position
+            Vector3 position = game_state_object.get_object_position(gameStatePlayer.unit_index);
+            if (position == Vector3.Zero) return null;
+
+            // Get facing angles
+            var (yaw, pitch) = game_state_object.get_object_facing_angles(gameStatePlayer.unit_index);
+            float yawDeg = yaw * (180f / (float)Math.PI);
+            float pitchDeg = pitch * (180f / (float)Math.PI);
+
+            // Get extended action states
+            var actionStates = game_state_object.get_unit_extended_action_states(gameStatePlayer.unit_index);
+
+            // Calculate speed from velocity
+            float speed = actionStates.velocity.Length();
+
+            // Get weapon stats for shooting detection
+            ushort totalShotsFired = 0;
+            try
+            {
+                for (int w = 5; w < 24; w++) // Weapon indices for actual guns
+                {
+                    var stats = weapon_stat.get_weapon_stats(playerIndex, w);
+                    totalShotsFired += stats.shots_fired;
+                }
+            }
+            catch { }
+
+            // Detect events by comparing to previous state
+            string eventStr = DetectEvents(xboxId, actionStates, totalShotsFired);
+
+            // Build CSV line
+            return string.Format(
+                "{0},{1},{2},{3},{4}," +      // Timestamp, Name, Team, XboxId, MachineId
+                "{5},{6},{7},{8},{9},{10}," + // Emblem and colors
+                "{11:F4},{12:F4},{13:F4},{14:F4},{15:F4},{16:F4},{17:F4}," + // Position, Velocity, Speed
+                "{18:F4},{19:F4},{20:F2},{21:F2}," + // Yaw, Pitch (rad and deg)
+                "{22},{23:F3},{24},{25}," +   // Crouch, CrouchBlend, Airborne, AirborneTicks
+                "{26},{27},{28},{29}," +      // WeaponSlot, Weapon, Frags, Plasmas
+                "{30}",                        // Event
+                timestamp, Escape(playerName), team, xboxId, machineId,
+                emblemFg, emblemBg, primaryColor, secondaryColor, tertiaryColor, quaternaryColor,
+                position.X, position.Y, position.Z,
+                actionStates.velocity.X, actionStates.velocity.Y, actionStates.velocity.Z, speed,
+                yaw, pitch, yawDeg, pitchDeg,
+                actionStates.isCrouching, actionStates.crouchBlend,
+                actionStates.isAirborne, actionStates.airborneTicks,
+                actionStates.weaponSlot, Escape(actionStates.currentWeapon),
+                actionStates.fragGrenades, actionStates.plasmaGrenades,
+                eventStr);
+        }
+
+        private static string DetectEvents(string playerId,
+            (bool isCrouching, bool isAirborne, short airborneTicks, float crouchBlend,
+            Vector3 velocity, byte weaponSlot, byte fragGrenades, byte plasmaGrenades,
+            string currentWeapon) current, ushort totalShotsFired)
+        {
+            List<string> events = new List<string>();
+
+            if (!_previousStates.TryGetValue(playerId, out PlayerState prev))
+            {
+                // First time seeing this player
+                _previousStates[playerId] = new PlayerState
+                {
+                    ShotsFired = totalShotsFired,
+                    WasAirborne = current.isAirborne,
+                    FragGrenades = current.fragGrenades,
+                    PlasmaGrenades = current.plasmaGrenades,
+                    Weapon = current.currentWeapon,
+                    WeaponSlot = current.weaponSlot
+                };
+                return "";
+            }
+
+            // Detect shooting (shots_fired increased)
+            if (totalShotsFired > prev.ShotsFired)
+                events.Add("SHOOT");
+
+            // Detect jump (was grounded, now airborne)
+            if (current.isAirborne && !prev.WasAirborne)
+                events.Add("JUMP");
+
+            // Detect landing (was airborne, now grounded)
+            if (!current.isAirborne && prev.WasAirborne)
+                events.Add("LAND");
+
+            // Detect frag grenade throw (count decreased)
+            if (current.fragGrenades < prev.FragGrenades)
+                events.Add("THROW_FRAG");
+
+            // Detect plasma grenade throw (count decreased)
+            if (current.plasmaGrenades < prev.PlasmaGrenades)
+                events.Add("THROW_PLASMA");
+
+            // Detect weapon switch
+            if (current.weaponSlot != prev.WeaponSlot || current.currentWeapon != prev.Weapon)
+                events.Add($"WEAPON_SWITCH:{current.currentWeapon}");
+
+            // Detect grenade pickup
+            if (current.fragGrenades > prev.FragGrenades)
+                events.Add("PICKUP_FRAG");
+            if (current.plasmaGrenades > prev.PlasmaGrenades)
+                events.Add("PICKUP_PLASMA");
+
+            // Update previous state
+            prev.ShotsFired = totalShotsFired;
+            prev.WasAirborne = current.isAirborne;
+            prev.FragGrenades = current.fragGrenades;
+            prev.PlasmaGrenades = current.plasmaGrenades;
+            prev.Weapon = current.currentWeapon;
+            prev.WeaponSlot = current.weaponSlot;
+
+            return events.Count > 0 ? string.Join("|", events) : "";
+        }
+
         private static void BroadcastToClients(byte[] data)
         {
             List<TcpClient> disconnectedClients = new List<TcpClient>();
@@ -400,7 +409,6 @@ namespace WhatTheFuck.classes
                     }
                 }
 
-                // Remove disconnected clients
                 foreach (var client in disconnectedClients)
                 {
                     _connectedClients.Remove(client);
@@ -409,43 +417,21 @@ namespace WhatTheFuck.classes
             }
 
             if (disconnectedClients.Count > 0)
-            {
-                Console.WriteLine($"Removed {disconnectedClients.Count} disconnected client(s). Remaining: {_connectedClients.Count}");
-            }
+                Console.WriteLine($"Removed {disconnectedClients.Count} client(s). Remaining: {_connectedClients.Count}");
         }
 
-        /// <summary>
-        /// Check if the server is running
-        /// </summary>
-        public static bool is_running()
-        {
-            return _isRunning;
-        }
+        public static bool is_running() => _isRunning;
 
-        /// <summary>
-        /// Get the number of connected clients
-        /// </summary>
         public static int get_client_count()
         {
-            lock (_clientLock)
-            {
-                return _connectedClients.Count;
-            }
+            lock (_clientLock) { return _connectedClients.Count; }
         }
 
-        /// <summary>
-        /// Escape a field for CSV format
-        /// </summary>
-        private static string EscapeCsvField(string field)
+        private static string Escape(string field)
         {
-            if (string.IsNullOrEmpty(field))
-                return "";
-
+            if (string.IsNullOrEmpty(field)) return "";
             if (field.Contains(",") || field.Contains("\"") || field.Contains("\n") || field.Contains("\r"))
-            {
                 return "\"" + field.Replace("\"", "\"\"") + "\"";
-            }
-
             return field;
         }
     }

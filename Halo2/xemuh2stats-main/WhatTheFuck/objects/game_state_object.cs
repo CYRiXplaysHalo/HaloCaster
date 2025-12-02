@@ -211,6 +211,157 @@ namespace WhatTheFuck.objects
             }
         }
 
+        /// <summary>
+        /// Get the airborne ticks count (how long unit has been in air)
+        /// </summary>
+        public static short get_unit_airborne_ticks(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return 0;
+
+            try
+            {
+                return Program.memory.ReadShort(unit_addr + 0x11E);
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// Get the crouch blend value (0 = standing, 1 = fully crouched)
+        /// </summary>
+        public static float get_unit_crouch_blend(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return 0f;
+
+            try
+            {
+                return Program.memory.ReadFloat(unit_addr + 0x4AC);
+            }
+            catch
+            {
+                return 0f;
+            }
+        }
+
+        /// <summary>
+        /// Get the current weapon slot index (0-3)
+        /// </summary>
+        public static byte get_unit_weapon_slot(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return 0;
+
+            try
+            {
+                return Program.memory.ReadByte(unit_addr + 534);
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// Get the weapon inventory (4 weapon datum IDs)
+        /// </summary>
+        public static uint[] get_unit_weapon_inventory(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return new uint[4];
+
+            try
+            {
+                uint[] inventory = new uint[4];
+                for (int i = 0; i < 4; i++)
+                    inventory[i] = Program.memory.ReadUInt(unit_addr + 536 + (i * 4));
+                return inventory;
+            }
+            catch
+            {
+                return new uint[4];
+            }
+        }
+
+        /// <summary>
+        /// Get grenade counts (frag, plasma)
+        /// Offset 0x31E for frag grenade count, 0x31F for plasma grenade count
+        /// </summary>
+        public static (byte fragGrenades, byte plasmaGrenades) get_unit_grenade_counts(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return (0, 0);
+
+            try
+            {
+                // Grenade counts are typically at offset 0x31E (frag) and 0x31F (plasma)
+                byte frags = Program.memory.ReadByte(unit_addr + 0x31E);
+                byte plasmas = Program.memory.ReadByte(unit_addr + 0x31F);
+                return (frags, plasmas);
+            }
+            catch
+            {
+                return (0, 0);
+            }
+        }
+
+        /// <summary>
+        /// Get extended unit action states including velocity, grenades, weapon slot
+        /// </summary>
+        public static (bool isCrouching, bool isAirborne, short airborneTicks, float crouchBlend,
+            Vector3 velocity, byte weaponSlot, byte fragGrenades, byte plasmaGrenades,
+            string currentWeapon) get_unit_extended_action_states(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return (false, false, 0, 0f, Vector3.Zero, 0, 0, 0, "None");
+
+            try
+            {
+                // Crouch blend (0 = standing, 1 = crouched)
+                float crouchBlend = Program.memory.ReadFloat(unit_addr + 0x4AC);
+                bool isCrouching = crouchBlend > 0.5f;
+
+                // Airborne ticks
+                short airborneTicks = Program.memory.ReadShort(unit_addr + 0x11E);
+                bool isAirborne = airborneTicks > 0;
+
+                // Velocity
+                Vector3 velocity = Program.memory.ReadStruct<Vector3>(unit_addr + 0x68);
+
+                // Weapon slot
+                byte weaponSlot = Program.memory.ReadByte(unit_addr + 534);
+
+                // Grenade counts
+                byte frags = Program.memory.ReadByte(unit_addr + 0x31E);
+                byte plasmas = Program.memory.ReadByte(unit_addr + 0x31F);
+
+                // Current weapon
+                string currentWeapon = unit_object_get_weapon_type(object_datum).ToString();
+
+                return (isCrouching, isAirborne, airborneTicks, crouchBlend,
+                    velocity, weaponSlot, frags, plasmas, currentWeapon);
+            }
+            catch
+            {
+                return (false, false, 0, 0f, Vector3.Zero, 0, 0, 0, "None");
+            }
+        }
+
         public static DamageReportingType unit_object_get_weapon_type(uint unit_datum)
         {
             try
