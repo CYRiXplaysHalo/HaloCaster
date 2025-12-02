@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Numerics;
@@ -12,7 +13,7 @@ using WhatTheFuck.objects;
 namespace WhatTheFuck.classes
 {
     /// <summary>
-    /// Streams player data over TCP port 2222 in CSV format
+    /// Streams player data over TCP and saves to CSV file
     /// </summary>
     public static class player_data_streamer
     {
@@ -22,8 +23,17 @@ namespace WhatTheFuck.classes
         private static Thread _acceptThread;
         private static readonly object _clientLock = new object();
 
+        // CSV file output
+        private static StreamWriter _csvWriter;
+        private static string _csvFilePath;
+        private static bool _csvHeaderWritten = false;
+
+        // Configurable settings
+        private static string _bindIp = "0.0.0.0";
+        private static int _port = 2222;
+
         /// <summary>
-        /// CSV Header line sent to new clients
+        /// CSV Header line sent to new clients and written to file
         /// </summary>
         private static readonly string CSV_HEADER =
             "PlayerName,Team,XboxIdentifier,MachineIdentifier," +
@@ -32,16 +42,60 @@ namespace WhatTheFuck.classes
             "IsCrouching,IsAirborne,CurrentWeapon,Timestamp";
 
         /// <summary>
-        /// Start the TCP server on port 2222
+        /// Set the bind IP address
         /// </summary>
-        public static void start_server(int port = 2222)
+        public static void set_bind_ip(string ip)
+        {
+            _bindIp = ip;
+        }
+
+        /// <summary>
+        /// Set the port
+        /// </summary>
+        public static void set_port(int port)
+        {
+            _port = port;
+        }
+
+        /// <summary>
+        /// Get the current bind IP
+        /// </summary>
+        public static string get_bind_ip()
+        {
+            return _bindIp;
+        }
+
+        /// <summary>
+        /// Get the current port
+        /// </summary>
+        public static int get_port()
+        {
+            return _port;
+        }
+
+        /// <summary>
+        /// Start the TCP server
+        /// </summary>
+        public static void start_server()
+        {
+            start_server(_bindIp, _port);
+        }
+
+        /// <summary>
+        /// Start the TCP server on specified IP and port
+        /// </summary>
+        public static void start_server(string bindIp, int port)
         {
             if (_isRunning)
                 return;
 
+            _bindIp = bindIp;
+            _port = port;
+
             try
             {
-                _listener = new TcpListener(IPAddress.Any, port);
+                IPAddress ipAddr = bindIp == "0.0.0.0" ? IPAddress.Any : IPAddress.Parse(bindIp);
+                _listener = new TcpListener(ipAddr, port);
                 _listener.Start();
                 _isRunning = true;
 
@@ -50,7 +104,7 @@ namespace WhatTheFuck.classes
                 _acceptThread.IsBackground = true;
                 _acceptThread.Start();
 
-                Console.WriteLine($"Player data streamer started on port {port}");
+                Console.WriteLine($"Player data streamer started on {bindIp}:{port}");
             }
             catch (Exception ex)
             {
@@ -59,7 +113,15 @@ namespace WhatTheFuck.classes
         }
 
         /// <summary>
-        /// Stop the TCP server
+        /// Start the TCP server (legacy overload)
+        /// </summary>
+        public static void start_server(int port)
+        {
+            start_server("0.0.0.0", port);
+        }
+
+        /// <summary>
+        /// Stop the TCP server and close CSV file
         /// </summary>
         public static void stop_server()
         {
@@ -79,6 +141,64 @@ namespace WhatTheFuck.classes
                 }
                 _connectedClients.Clear();
             }
+
+            // Close CSV file
+            stop_csv_logging();
+        }
+
+        /// <summary>
+        /// Start logging to a new CSV file
+        /// </summary>
+        public static void start_csv_logging(string timestamp)
+        {
+            try
+            {
+                string outputDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "output");
+                if (!Directory.Exists(outputDir))
+                    Directory.CreateDirectory(outputDir);
+
+                _csvFilePath = Path.Combine(outputDir, $"{timestamp}_spectator.csv");
+                _csvWriter = new StreamWriter(_csvFilePath, false, Encoding.UTF8);
+                _csvWriter.WriteLine(CSV_HEADER);
+                _csvWriter.Flush();
+                _csvHeaderWritten = true;
+
+                Console.WriteLine($"Started CSV logging to: {_csvFilePath}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to start CSV logging: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Stop CSV logging and close file
+        /// </summary>
+        public static void stop_csv_logging()
+        {
+            try
+            {
+                _csvWriter?.Flush();
+                _csvWriter?.Close();
+                _csvWriter?.Dispose();
+                _csvWriter = null;
+                _csvHeaderWritten = false;
+
+                if (!string.IsNullOrEmpty(_csvFilePath))
+                {
+                    Console.WriteLine($"Stopped CSV logging. File saved to: {_csvFilePath}");
+                    _csvFilePath = null;
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// Get the current CSV file path
+        /// </summary>
+        public static string get_csv_path()
+        {
+            return _csvFilePath;
         }
 
         /// <summary>
@@ -123,11 +243,15 @@ namespace WhatTheFuck.classes
         }
 
         /// <summary>
-        /// Broadcast current player data to all connected clients
+        /// Broadcast current player data to all connected clients and write to CSV
         /// </summary>
         public static void broadcast_player_data()
         {
-            if (!_isRunning || _connectedClients.Count == 0)
+            if (!_isRunning)
+                return;
+
+            // Skip if no clients connected and no CSV file open
+            if (_connectedClients.Count == 0 && _csvWriter == null)
                 return;
 
             try
@@ -222,11 +346,23 @@ namespace WhatTheFuck.classes
                     }
                 }
 
-                // Broadcast to all connected clients
+                // Broadcast to all connected clients and write to CSV
                 if (dataBuilder.Length > 0)
                 {
-                    byte[] data = Encoding.UTF8.GetBytes(dataBuilder.ToString());
-                    BroadcastToClients(data);
+                    string data = dataBuilder.ToString();
+                    byte[] dataBytes = Encoding.UTF8.GetBytes(data);
+                    BroadcastToClients(dataBytes);
+
+                    // Write to CSV file
+                    if (_csvWriter != null)
+                    {
+                        try
+                        {
+                            _csvWriter.Write(data);
+                            _csvWriter.Flush();
+                        }
+                        catch { }
+                    }
                 }
             }
             catch

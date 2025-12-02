@@ -118,6 +118,15 @@
             this.hook_status_label = new System.Windows.Forms.ToolStripStatusLabel();
             this.events_tab_page = new System.Windows.Forms.TabPage();
             this.game_events_text_box = new System.Windows.Forms.RichTextBox();
+            this.spectator_tab_page = new System.Windows.Forms.TabPage();
+            this.spectator_settings_group_box = new System.Windows.Forms.GroupBox();
+            this.spectator_ip_label = new System.Windows.Forms.Label();
+            this.spectator_ip_text_box = new System.Windows.Forms.TextBox();
+            this.spectator_port_label = new System.Windows.Forms.Label();
+            this.spectator_port_text_box = new System.Windows.Forms.TextBox();
+            this.spectator_start_button = new System.Windows.Forms.Button();
+            this.spectator_status_label = new System.Windows.Forms.Label();
+            this.spectator_clients_label = new System.Windows.Forms.Label();
             this.main_tab_control.SuspendLayout();
             this.setup_tab_page.SuspendLayout();
             this.settings_group_box.SuspendLayout();
@@ -136,6 +145,8 @@
             this.groupBox2.SuspendLayout();
             this.statusStrip1.SuspendLayout();
             this.events_tab_page.SuspendLayout();
+            this.spectator_tab_page.SuspendLayout();
+            this.spectator_settings_group_box.SuspendLayout();
             this.SuspendLayout();
             //
             // main_tab_control
@@ -149,6 +160,7 @@
             this.main_tab_control.Controls.Add(this.weapon_stats_tab);
             this.main_tab_control.Controls.Add(this.debug_tab);
             this.main_tab_control.Controls.Add(this.obs_tab_page);
+            this.main_tab_control.Controls.Add(this.spectator_tab_page);
             this.main_tab_control.Controls.Add(this.events_tab_page);
             this.main_tab_control.Location = new System.Drawing.Point(12, 12);
             this.main_tab_control.Name = "main_tab_control";
@@ -980,16 +992,105 @@
             this.events_tab_page.TabIndex = 5;
             this.events_tab_page.Text = "game events";
             this.events_tab_page.UseVisualStyleBackColor = true;
-            // 
+            //
             // game_events_text_box
-            // 
+            //
             this.game_events_text_box.Dock = System.Windows.Forms.DockStyle.Fill;
             this.game_events_text_box.Location = new System.Drawing.Point(3, 3);
             this.game_events_text_box.Name = "game_events_text_box";
             this.game_events_text_box.Size = new System.Drawing.Size(762, 618);
             this.game_events_text_box.TabIndex = 0;
             this.game_events_text_box.Text = "";
-            // 
+            //
+            // spectator_tab_page
+            //
+            this.spectator_tab_page.Controls.Add(this.spectator_settings_group_box);
+            this.spectator_tab_page.Controls.Add(this.spectator_status_label);
+            this.spectator_tab_page.Controls.Add(this.spectator_clients_label);
+            this.spectator_tab_page.Location = new System.Drawing.Point(4, 22);
+            this.spectator_tab_page.Name = "spectator_tab_page";
+            this.spectator_tab_page.Padding = new System.Windows.Forms.Padding(3);
+            this.spectator_tab_page.Size = new System.Drawing.Size(768, 624);
+            this.spectator_tab_page.TabIndex = 8;
+            this.spectator_tab_page.Text = "Spectator Mode";
+            this.spectator_tab_page.UseVisualStyleBackColor = true;
+            //
+            // spectator_settings_group_box
+            //
+            this.spectator_settings_group_box.Controls.Add(this.spectator_ip_label);
+            this.spectator_settings_group_box.Controls.Add(this.spectator_ip_text_box);
+            this.spectator_settings_group_box.Controls.Add(this.spectator_port_label);
+            this.spectator_settings_group_box.Controls.Add(this.spectator_port_text_box);
+            this.spectator_settings_group_box.Controls.Add(this.spectator_start_button);
+            this.spectator_settings_group_box.Location = new System.Drawing.Point(6, 6);
+            this.spectator_settings_group_box.Name = "spectator_settings_group_box";
+            this.spectator_settings_group_box.Size = new System.Drawing.Size(400, 100);
+            this.spectator_settings_group_box.TabIndex = 0;
+            this.spectator_settings_group_box.TabStop = false;
+            this.spectator_settings_group_box.Text = "TCP Stream Settings";
+            //
+            // spectator_ip_label
+            //
+            this.spectator_ip_label.AutoSize = true;
+            this.spectator_ip_label.Location = new System.Drawing.Point(6, 25);
+            this.spectator_ip_label.Name = "spectator_ip_label";
+            this.spectator_ip_label.Size = new System.Drawing.Size(45, 13);
+            this.spectator_ip_label.TabIndex = 0;
+            this.spectator_ip_label.Text = "Bind IP:";
+            //
+            // spectator_ip_text_box
+            //
+            this.spectator_ip_text_box.Location = new System.Drawing.Point(70, 22);
+            this.spectator_ip_text_box.Name = "spectator_ip_text_box";
+            this.spectator_ip_text_box.Size = new System.Drawing.Size(120, 20);
+            this.spectator_ip_text_box.TabIndex = 1;
+            this.spectator_ip_text_box.Text = "0.0.0.0";
+            //
+            // spectator_port_label
+            //
+            this.spectator_port_label.AutoSize = true;
+            this.spectator_port_label.Location = new System.Drawing.Point(6, 51);
+            this.spectator_port_label.Name = "spectator_port_label";
+            this.spectator_port_label.Size = new System.Drawing.Size(29, 13);
+            this.spectator_port_label.TabIndex = 2;
+            this.spectator_port_label.Text = "Port:";
+            //
+            // spectator_port_text_box
+            //
+            this.spectator_port_text_box.Location = new System.Drawing.Point(70, 48);
+            this.spectator_port_text_box.Name = "spectator_port_text_box";
+            this.spectator_port_text_box.Size = new System.Drawing.Size(120, 20);
+            this.spectator_port_text_box.TabIndex = 3;
+            this.spectator_port_text_box.Text = "2222";
+            //
+            // spectator_start_button
+            //
+            this.spectator_start_button.Location = new System.Drawing.Point(210, 22);
+            this.spectator_start_button.Name = "spectator_start_button";
+            this.spectator_start_button.Size = new System.Drawing.Size(180, 46);
+            this.spectator_start_button.TabIndex = 4;
+            this.spectator_start_button.Text = "Start Streaming";
+            this.spectator_start_button.UseVisualStyleBackColor = true;
+            this.spectator_start_button.Click += new System.EventHandler(this.spectator_start_button_Click);
+            //
+            // spectator_status_label
+            //
+            this.spectator_status_label.AutoSize = true;
+            this.spectator_status_label.Location = new System.Drawing.Point(6, 120);
+            this.spectator_status_label.Name = "spectator_status_label";
+            this.spectator_status_label.Size = new System.Drawing.Size(74, 13);
+            this.spectator_status_label.TabIndex = 1;
+            this.spectator_status_label.Text = "Status: Stopped";
+            //
+            // spectator_clients_label
+            //
+            this.spectator_clients_label.AutoSize = true;
+            this.spectator_clients_label.Location = new System.Drawing.Point(6, 140);
+            this.spectator_clients_label.Name = "spectator_clients_label";
+            this.spectator_clients_label.Size = new System.Drawing.Size(107, 13);
+            this.spectator_clients_label.TabIndex = 2;
+            this.spectator_clients_label.Text = "Connected Clients: 0";
+            //
             // Form1
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
@@ -1040,6 +1141,10 @@
             this.statusStrip1.ResumeLayout(false);
             this.statusStrip1.PerformLayout();
             this.events_tab_page.ResumeLayout(false);
+            this.spectator_tab_page.ResumeLayout(false);
+            this.spectator_tab_page.PerformLayout();
+            this.spectator_settings_group_box.ResumeLayout(false);
+            this.spectator_settings_group_box.PerformLayout();
             this.ResumeLayout(false);
             this.PerformLayout();
 
@@ -1135,6 +1240,15 @@
         private System.Windows.Forms.LinkLabel websocket_bind_link_label;
         private System.Windows.Forms.TabPage events_tab_page;
         private System.Windows.Forms.RichTextBox game_events_text_box;
+        private System.Windows.Forms.TabPage spectator_tab_page;
+        private System.Windows.Forms.GroupBox spectator_settings_group_box;
+        private System.Windows.Forms.Label spectator_ip_label;
+        private System.Windows.Forms.TextBox spectator_ip_text_box;
+        private System.Windows.Forms.Label spectator_port_label;
+        private System.Windows.Forms.TextBox spectator_port_text_box;
+        private System.Windows.Forms.Button spectator_start_button;
+        private System.Windows.Forms.Label spectator_status_label;
+        private System.Windows.Forms.Label spectator_clients_label;
     }
 }
 

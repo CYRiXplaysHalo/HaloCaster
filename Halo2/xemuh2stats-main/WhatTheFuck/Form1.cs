@@ -223,6 +223,10 @@ namespace xemuh2stats
 
                         // Start movement logging when game begins
                         movement_logger.start_logging();
+
+                        // Start spectator CSV logging when game begins
+                        string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                        player_data_streamer.start_csv_logging(timestamp);
                     }
 
                     // Record player positions during game
@@ -265,6 +269,9 @@ namespace xemuh2stats
                         // Export movement theater data to CSV
                         string theaterFilePath = movement_logger.export_to_csv(timestamp);
 
+                        // Stop spectator CSV logging
+                        player_data_streamer.stop_csv_logging();
+
                         // Upload stats via SFTP
                         sftp_uploader.upload_stats(statsFilePath, identityFilePath);
 
@@ -284,6 +291,12 @@ namespace xemuh2stats
                 else
                 {
                     dump_lock = false;
+                }
+
+                // Update spectator mode client count
+                if (player_data_streamer.is_running())
+                {
+                    spectator_clients_label.Text = $"Connected Clients: {player_data_streamer.get_client_count()}";
                 }
 
                 switch (main_tab_control.SelectedTab.Text)
@@ -905,10 +918,7 @@ namespace xemuh2stats
                         UpdateHookStatus("Step 6: Starting WebSocket server...");
                         websocket_communicator.start(websocket_bind_text_box.Text, websocket_bind_port_text_box.Text);
 
-                        UpdateHookStatus("Step 7: Starting player data streamer on port 2222...");
-                        player_data_streamer.start_server(2222);
-
-                        UpdateHookStatus("Ready - Hooked");
+                        UpdateHookStatus("Ready - Hooked (Start streamer from Spectator Mode tab)");
                     }
                     catch (Exception ex)
                     {
@@ -1102,6 +1112,42 @@ namespace xemuh2stats
         private void websocket_bind_link_label_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
         {
             Process.Start("https://networkengineering.stackexchange.com/a/59838");
+        }
+
+        private void spectator_start_button_Click(object sender, EventArgs e)
+        {
+            if (!player_data_streamer.is_running())
+            {
+                // Start the streamer with configured IP and port
+                string bindIp = spectator_ip_text_box.Text;
+                int port;
+                if (!int.TryParse(spectator_port_text_box.Text, out port))
+                    port = 2222;
+
+                player_data_streamer.start_server(bindIp, port);
+
+                if (player_data_streamer.is_running())
+                {
+                    spectator_start_button.Text = "Stop Streaming";
+                    spectator_status_label.Text = $"Status: Listening on {bindIp}:{port}";
+                    spectator_ip_text_box.Enabled = false;
+                    spectator_port_text_box.Enabled = false;
+                }
+                else
+                {
+                    spectator_status_label.Text = "Status: Failed to start";
+                }
+            }
+            else
+            {
+                // Stop the streamer
+                player_data_streamer.stop_server();
+                spectator_start_button.Text = "Start Streaming";
+                spectator_status_label.Text = "Status: Stopped";
+                spectator_clients_label.Text = "Connected Clients: 0";
+                spectator_ip_text_box.Enabled = true;
+                spectator_port_text_box.Enabled = true;
+            }
         }
 
         // Dark mode toggle
