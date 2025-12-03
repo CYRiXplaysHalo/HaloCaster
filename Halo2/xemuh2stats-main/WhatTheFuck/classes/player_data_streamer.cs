@@ -13,12 +13,14 @@ using WhatTheFuck.objects;
 namespace WhatTheFuck.classes
 {
     /// <summary>
-    /// Full spectator mode - streams comprehensive player data over UDP
+    /// Full spectator mode - streams comprehensive player data over TCP
     /// </summary>
     public static class player_data_streamer
     {
-        private static UdpClient _udpClient;
-        private static IPEndPoint _targetEndpoint;
+        private static TcpListener _tcpListener;
+        private static List<TcpClient> _connectedClients = new List<TcpClient>();
+        private static readonly object _clientLock = new object();
+        private static Thread _acceptThread;
         private static bool _isRunning = false;
 
         // CSV file output
@@ -27,7 +29,7 @@ namespace WhatTheFuck.classes
         private static bool _csvHeaderWritten = false;
 
         // Configurable settings
-        private static string _targetIp = "127.0.0.1";
+        private static string _bindIp = "0.0.0.0";
         private static int _port = 2222;
 
         // State tracking for event detection
@@ -57,44 +59,85 @@ namespace WhatTheFuck.classes
             "Kills,Deaths,Assists," +
             "Event";
 
-        public static void set_bind_ip(string ip) => _targetIp = ip;
+        public static void set_bind_ip(string ip) => _bindIp = ip;
         public static void set_port(int port) => _port = port;
-        public static string get_bind_ip() => _targetIp;
+        public static string get_bind_ip() => _bindIp;
         public static int get_port() => _port;
 
-        public static void start_server() => start_server(_targetIp, _port);
+        public static void start_server() => start_server(_bindIp, _port);
 
-        public static void start_server(string targetIp, int port)
+        public static void start_server(string bindIp, int port)
         {
             if (_isRunning) return;
 
-            _targetIp = targetIp;
+            _bindIp = bindIp;
             _port = port;
             _previousStates.Clear();
 
             try
             {
-                _udpClient = new UdpClient();
-                _targetEndpoint = new IPEndPoint(IPAddress.Parse(targetIp), port);
+                _tcpListener = new TcpListener(IPAddress.Parse(bindIp), port);
+                _tcpListener.Start();
                 _isRunning = true;
 
-                Console.WriteLine($"UDP Spectator streamer started, sending to {targetIp}:{port}");
+                // Start accepting clients in background thread
+                _acceptThread = new Thread(AcceptClients);
+                _acceptThread.IsBackground = true;
+                _acceptThread.Start();
+
+                Console.WriteLine($"TCP Telemetry server started on {bindIp}:{port}");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Failed to start spectator streamer: {ex.Message}");
+                Console.WriteLine($"Failed to start telemetry server: {ex.Message}");
             }
         }
 
-        public static void start_server(int port) => start_server("127.0.0.1", port);
+        public static void start_server(int port) => start_server("0.0.0.0", port);
+
+        private static void AcceptClients()
+        {
+            while (_isRunning)
+            {
+                try
+                {
+                    TcpClient client = _tcpListener.AcceptTcpClient();
+                    lock (_clientLock)
+                    {
+                        _connectedClients.Add(client);
+                    }
+                    Console.WriteLine($"Telemetry client connected: {client.Client.RemoteEndPoint}");
+                }
+                catch (SocketException)
+                {
+                    // Listener was stopped
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    if (_isRunning)
+                        Console.WriteLine($"Error accepting client: {ex.Message}");
+                }
+            }
+        }
 
         public static void stop_server()
         {
             _isRunning = false;
             _previousStates.Clear();
 
-            try { _udpClient?.Close(); } catch { }
-            _udpClient = null;
+            try { _tcpListener?.Stop(); } catch { }
+            _tcpListener = null;
+
+            // Close all connected clients
+            lock (_clientLock)
+            {
+                foreach (var client in _connectedClients)
+                {
+                    try { client.Close(); } catch { }
+                }
+                _connectedClients.Clear();
+            }
 
             stop_csv_logging();
         }
@@ -171,12 +214,39 @@ namespace WhatTheFuck.classes
                 if (dataBuilder.Length > 0)
                 {
                     string data = dataBuilder.ToString();
+                    byte[] dataBytes = Encoding.UTF8.GetBytes(data);
 
-                    // Send via UDP
-                    if (_udpClient != null && _targetEndpoint != null)
+                    // Send via TCP to all connected clients
+                    List<TcpClient> disconnectedClients = new List<TcpClient>();
+                    lock (_clientLock)
                     {
-                        byte[] dataBytes = Encoding.UTF8.GetBytes(data);
-                        _udpClient.Send(dataBytes, dataBytes.Length, _targetEndpoint);
+                        foreach (var client in _connectedClients)
+                        {
+                            try
+                            {
+                                if (client.Connected)
+                                {
+                                    NetworkStream stream = client.GetStream();
+                                    stream.Write(dataBytes, 0, dataBytes.Length);
+                                }
+                                else
+                                {
+                                    disconnectedClients.Add(client);
+                                }
+                            }
+                            catch
+                            {
+                                disconnectedClients.Add(client);
+                            }
+                        }
+
+                        // Remove disconnected clients
+                        foreach (var client in disconnectedClients)
+                        {
+                            _connectedClients.Remove(client);
+                            try { client.Close(); } catch { }
+                            Console.WriteLine("Telemetry client disconnected");
+                        }
                     }
 
                     // Write to CSV file
@@ -355,8 +425,13 @@ namespace WhatTheFuck.classes
 
         public static bool is_running() => _isRunning;
 
-        // For backwards compatibility - UDP doesn't track clients
-        public static int get_client_count() => _isRunning ? 1 : 0;
+        public static int get_client_count()
+        {
+            lock (_clientLock)
+            {
+                return _connectedClients.Count;
+            }
+        }
 
         private static string Escape(string field)
         {
