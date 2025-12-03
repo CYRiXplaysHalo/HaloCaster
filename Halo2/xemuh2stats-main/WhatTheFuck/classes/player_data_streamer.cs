@@ -380,8 +380,20 @@ namespace WhatTheFuck.classes
                     if (pitch == 0f && prevState.LastValidPitch != 0f)
                         pitch = prevState.LastValidPitch;
 
+                    // Filter sudden large yaw changes (> 90 degrees / ~1.57 radians)
+                    // Account for wrap-around (e.g., 3.1 to -3.1 is actually small)
+                    const float maxYawChange = 1.57f;
+                    if (prevState.LastValidYaw != 0f)
+                    {
+                        float yawDelta = Math.Abs(yaw - prevState.LastValidYaw);
+                        // Handle wrap-around: if delta > π, the actual change is 2π - delta
+                        if (yawDelta > (float)Math.PI)
+                            yawDelta = (float)(2 * Math.PI) - yawDelta;
+                        if (yawDelta > maxYawChange)
+                            yaw = prevState.LastValidYaw;
+                    }
+
                     // Filter sudden large pitch changes (> 60 degrees / ~1.05 radians)
-                    // This prevents erratic jumps to looking straight down/up
                     const float maxPitchChange = 1.05f;
                     if (prevState.LastValidPitch != 0f)
                     {
