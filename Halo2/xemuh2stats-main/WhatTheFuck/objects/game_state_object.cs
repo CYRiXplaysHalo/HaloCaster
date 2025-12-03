@@ -99,7 +99,7 @@ namespace WhatTheFuck.objects
 
         /// <summary>
         /// Get both yaw and pitch angles at once (more efficient than calling both separately)
-        /// Reads player aim direction, not body orientation
+        /// Reads player aim direction from forward and up vectors
         /// </summary>
         public static (float yaw, float pitch) get_object_facing_angles(uint object_datum)
         {
@@ -110,45 +110,32 @@ namespace WhatTheFuck.objects
 
             try
             {
-                // Try multiple known Halo 2 aim angle offsets
-                // Different builds may use different offsets
-                int[] yawOffsets = { 0x22C, 0x230, 0x264, 0x4A8, 0x4B0, 0x1F8, 0x200 };
-                int[] pitchOffsets = { 0x230, 0x234, 0x268, 0x4AC, 0x4B4, 0x1FC, 0x204 };
+                // Read forward vector (0x3C, 0x40, 0x44) - for yaw (horizontal rotation)
+                Vector3 forward = Program.memory.ReadStruct<Vector3>(unit_addr + 0x3C);
 
-                float yaw = 0f, pitch = 0f;
-                bool foundValid = false;
+                // Read up vector (0x48, 0x4C, 0x50) - for pitch (vertical rotation)
+                Vector3 up = Program.memory.ReadStruct<Vector3>(unit_addr + 0x48);
 
-                // Try each offset pair until we find valid data
-                for (int i = 0; i < yawOffsets.Length && !foundValid; i++)
+                // Validate vectors
+                if (float.IsNaN(forward.X) || float.IsNaN(forward.Y) || float.IsNaN(forward.Z) ||
+                    float.IsInfinity(forward.X) || float.IsInfinity(forward.Y) || float.IsInfinity(forward.Z))
+                    return (0f, 0f);
+
+                // Calculate yaw from forward vector (angle in XY plane)
+                float yaw = 0f;
+                if (forward.X != 0f || forward.Y != 0f)
                 {
-                    float testYaw = Program.memory.ReadFloat(unit_addr + yawOffsets[i]);
-                    float testPitch = Program.memory.ReadFloat(unit_addr + pitchOffsets[i]);
-
-                    // Check if this looks like valid angle data (radians should be roughly -PI to PI)
-                    if (!float.IsNaN(testYaw) && !float.IsNaN(testPitch) &&
-                        !float.IsInfinity(testYaw) && !float.IsInfinity(testPitch) &&
-                        Math.Abs(testYaw) <= 6.5f && Math.Abs(testPitch) <= 6.5f &&
-                        (testYaw != 0f || testPitch != 0f)) // At least one should be non-zero
-                    {
-                        yaw = testYaw;
-                        pitch = testPitch;
-                        foundValid = true;
-                    }
+                    yaw = (float)Math.Atan2(forward.Y, forward.X);
                 }
 
-                // Fallback to forward vector method if no valid aim angles found
-                if (!foundValid)
+                // Calculate pitch from forward vector Z component (looking up/down)
+                // Forward.Z indicates how much the player is looking up (+) or down (-)
+                float pitch = 0f;
+                float forwardLength = (float)Math.Sqrt(forward.X * forward.X + forward.Y * forward.Y + forward.Z * forward.Z);
+                if (forwardLength > 0.01f)
                 {
-                    Vector3 forward = Program.memory.ReadStruct<Vector3>(unit_addr + 0x3C);
-
-                    if (!float.IsNaN(forward.X) && !float.IsNaN(forward.Y) && !float.IsNaN(forward.Z) &&
-                        !float.IsInfinity(forward.X) && !float.IsInfinity(forward.Y) && !float.IsInfinity(forward.Z) &&
-                        (forward.X != 0f || forward.Y != 0f || forward.Z != 0f))
-                    {
-                        yaw = (float)Math.Atan2(forward.Y, forward.X);
-                        float clampedZ = Math.Max(-1f, Math.Min(1f, forward.Z));
-                        pitch = (float)Math.Asin(clampedZ);
-                    }
+                    float clampedZ = Math.Max(-1f, Math.Min(1f, forward.Z / forwardLength));
+                    pitch = (float)Math.Asin(clampedZ);
                 }
 
                 // Final NaN check
