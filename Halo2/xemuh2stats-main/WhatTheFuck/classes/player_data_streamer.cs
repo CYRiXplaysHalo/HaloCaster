@@ -22,6 +22,7 @@ namespace WhatTheFuck.classes
         private static UdpClient _udpClient;
         private static readonly object _sendLock = new object();
         private static bool _isRunning = false;
+        private static bool _debugOutput = false;
 
         // CSV file output
         private static StreamWriter _csvWriter;
@@ -30,6 +31,10 @@ namespace WhatTheFuck.classes
         // Configurable settings
         private static string _targetIp = "127.0.0.1";
         private static int _port = 2222;
+
+        // Debug output control
+        public static void set_debug_output(bool enabled) => _debugOutput = enabled;
+        public static bool get_debug_output() => _debugOutput;
 
         // State tracking for event detection
         private static Dictionary<string, PlayerState> _previousStates = new Dictionary<string, PlayerState>();
@@ -226,6 +231,14 @@ namespace WhatTheFuck.classes
                 {
                     string data = dataBuilder.ToString();
                     byte[] dataBytes = Encoding.UTF8.GetBytes(data);
+
+                    // Debug output to console if enabled
+                    if (_debugOutput)
+                    {
+                        Console.WriteLine("=== TELEMETRY OUTPUT ===");
+                        Console.Write(data);
+                        Console.WriteLine("========================");
+                    }
 
                     // Send via TCP and UDP to the receiver
                     lock (_sendLock)
@@ -507,6 +520,51 @@ namespace WhatTheFuck.classes
         {
             // Returns 1 if connected to receiver, 0 otherwise
             return (_tcpClient != null && _tcpClient.Connected) ? 1 : 0;
+        }
+
+        /// <summary>
+        /// Get a snapshot of current telemetry data (for debugging)
+        /// </summary>
+        public static string get_telemetry_snapshot()
+        {
+            try
+            {
+                int playerCount = Program.memory.ReadInt(Program.game_state_resolver["game_state_players"].address + 0x3C);
+                string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
+
+                string mapName = "";
+                string gameType = "";
+                try
+                {
+                    var variant = Program.variant_details_cache;
+                    mapName = variant.map_name ?? "";
+                    gameType = variant.game_type_name ?? "";
+                }
+                catch { }
+
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine($"=== TELEMETRY SNAPSHOT ({timestamp}) ===");
+                sb.AppendLine($"Map: {mapName}, GameType: {gameType}, Players: {playerCount}");
+                sb.AppendLine(CSV_HEADER);
+
+                for (int i = 0; i < playerCount; i++)
+                {
+                    try
+                    {
+                        string line = BuildPlayerDataLine(i, timestamp, mapName, gameType);
+                        if (!string.IsNullOrEmpty(line))
+                            sb.AppendLine(line);
+                    }
+                    catch { }
+                }
+
+                sb.AppendLine("=====================================");
+                return sb.ToString();
+            }
+            catch (Exception ex)
+            {
+                return $"Error getting snapshot: {ex.Message}";
+            }
         }
 
         // Halo 2 special character code translations (Private Use Area Unicode)
