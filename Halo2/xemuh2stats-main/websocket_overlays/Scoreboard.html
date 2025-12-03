@@ -645,8 +645,8 @@
                     emblemDiv.innerHTML = '<span class="dead-x">X</span>';
                 } else if (player.emblem_url) {
                     // Use img tag directly for PNG emblems
+                    // Note: Not using crossOrigin to avoid CORS issues with emblem server
                     const img = document.createElement('img');
-                    img.crossOrigin = 'anonymous';
                     img.style.width = '22px';
                     img.style.height = '22px';
                     img.onerror = function() {

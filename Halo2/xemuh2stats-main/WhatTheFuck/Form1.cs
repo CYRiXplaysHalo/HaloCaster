@@ -66,7 +66,10 @@ namespace xemuh2stats
             try
             {
                 // Direct PNG image endpoint for emblems
+                // URL format: P=Plate, S=Secondary, EP=EmblemPrimary, ES=EmblemSecondary, EF=EmblemForeground, EB=EmblemBackground, ET=Toggle
                 string url = $"http://104.207.143.249:3001/P{primaryColor}-S{secondaryColor}-EP{tertiaryColor}-ES{quaternaryColor}-EF{emblemForeground}-EB{emblemBackground}-ET0.png";
+
+                Console.WriteLine($"[Emblem] Fetching: {url}");
 
                 using (WebClient client = new WebClient())
                 {
@@ -75,9 +78,12 @@ namespace xemuh2stats
 
                     if (imageData == null || imageData.Length == 0)
                     {
+                        Console.WriteLine($"[Emblem] Empty response for: {url}");
                         failedEmblemRequests.Add(cacheKey);
                         return null;
                     }
+
+                    Console.WriteLine($"[Emblem] Success: {imageData.Length} bytes");
 
                     using (MemoryStream ms = new MemoryStream(imageData))
                     {
@@ -90,8 +96,9 @@ namespace xemuh2stats
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Console.WriteLine($"[Emblem] Error for key {cacheKey}: {ex.Message}");
                 failedEmblemRequests.Add(cacheKey);
                 return null;
             }

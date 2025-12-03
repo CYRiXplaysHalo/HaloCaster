@@ -589,25 +589,18 @@
                 if (player.is_dead) {
                     emblemDiv.innerHTML = '<span class="dead-x">X</span>';
                 } else if (player.emblem_url) {
-                    // Use canvas with crossOrigin for proper rendering
-                    const canvas = document.createElement('canvas');
-                    canvas.width = 22;
-                    canvas.height = 22;
-                    emblemDiv.appendChild(canvas);
-
-                    const img = new Image();
-                    img.crossOrigin = 'anonymous';
-                    img.onload = function() {
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0, 22, 22);
-                    };
+                    // Use img tag directly for PNG emblems
+                    // Note: Not using crossOrigin to avoid CORS issues with emblem server
+                    const img = document.createElement('img');
+                    img.style.width = '22px';
+                    img.style.height = '22px';
                     img.onerror = function() {
-                        // Fallback on error
-                        const ctx = canvas.getContext('2d');
-                        ctx.fillStyle = '#444';
-                        ctx.fillRect(0, 0, 22, 22);
+                        console.error(`Failed to load emblem: ${player.emblem_url}`);
+                        this.style.display = 'none';
+                        emblemDiv.innerHTML = '<span style="width:22px;height:22px;background:#444;border-radius:2px;display:inline-block;"></span>';
                     };
                     img.src = player.emblem_url;
+                    emblemDiv.appendChild(img);
                 } else {
                     emblemDiv.innerHTML = '<span style="width:22px;height:22px;background:#444;border-radius:2px;display:inline-block;"></span>';
                 }
