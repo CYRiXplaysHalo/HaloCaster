@@ -395,17 +395,21 @@ namespace WhatTheFuck.classes
 
                     // Filter sudden large pitch changes (> 60 degrees / ~1.05 radians)
                     const float maxPitchChange = 1.05f;
+                    const float extremePitch = 1.4f; // ~80 degrees - consider this "extreme"
                     if (prevState.LastValidPitch != 0f)
                     {
                         float pitchDelta = Math.Abs(pitch - prevState.LastValidPitch);
                         if (pitchDelta > maxPitchChange)
                             pitch = prevState.LastValidPitch;
                     }
+                    // If stored pitch is extreme (looking straight down/up), reset it
+                    if (Math.Abs(prevState.LastValidPitch) > extremePitch && Math.Abs(pitch) < extremePitch)
+                        prevState.LastValidPitch = 0f; // Reset so next valid pitch gets stored
 
-                    // Update stored values if current is valid (non-zero)
+                    // Update stored values if current is valid (non-zero and not extreme)
                     if (yaw != 0f)
                         prevState.LastValidYaw = yaw;
-                    if (pitch != 0f)
+                    if (pitch != 0f && Math.Abs(pitch) < extremePitch)
                         prevState.LastValidPitch = pitch;
                 }
             }
