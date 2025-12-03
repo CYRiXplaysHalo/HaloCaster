@@ -343,7 +343,7 @@ namespace WhatTheFuck.classes
             var realTimePlayer = real_time_player_stats.get(playerIndex);
             int team = (int)realTimePlayer.player.team_index;
 
-            // Build emblem code using same format as URL params (P-S-EP-ES-EF-EB-ET)
+            // Build emblem code using query param format (matches http://104.207.143.249:3001/)
             var profile = realTimePlayer.player.profile_traits.profile;
             int primaryColor = (int)profile.primary_color;
             int secondaryColor = (int)profile.secondary_color;
@@ -351,7 +351,7 @@ namespace WhatTheFuck.classes
             int quaternaryColor = (int)profile.quaternary_color;
             int emblemForeground = (int)profile.emblem_info.foreground_emblem;
             int emblemBackground = (int)profile.emblem_info.background_emblem;
-            string emblemCode = $"P{primaryColor}-S{secondaryColor}-EP{tertiaryColor}-ES{quaternaryColor}-EF{emblemForeground}-EB{emblemBackground}-ET0";
+            string emblemCode = $"P={primaryColor}&S={secondaryColor}&EP={tertiaryColor}&ES={quaternaryColor}&EF={emblemForeground}&EB={emblemBackground}&ET=0";
 
             // Get alive/dead state
             bool isDead = gameStatePlayer.respawn_time != 0;
