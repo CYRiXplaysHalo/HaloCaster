@@ -357,6 +357,12 @@ namespace WhatTheFuck.classes
             bool isDead = gameStatePlayer.respawn_time != 0;
             int respawnTimer = isDead ? gameStatePlayer.field_160 : 0;
 
+            // Debug: log raw death detection values
+            if (_debugOutput)
+            {
+                Console.WriteLine($"[DEATH RAW] {playerName}: respawn_time={gameStatePlayer.respawn_time}, field_160={gameStatePlayer.field_160}, isDead={isDead}");
+            }
+
             // Get score stats
             int kills = realTimePlayer.game_stats.kills;
             int deaths = realTimePlayer.game_stats.deaths;
@@ -498,13 +504,27 @@ namespace WhatTheFuck.classes
             if (kills > prev.Kills)
                 events.Add($"KILL:{current.currentWeapon}");
 
+            // Debug death state - always log when debug is enabled
+            if (_debugOutput)
+            {
+                Console.WriteLine($"[DEATH DEBUG] Player {playerId.Substring(0, 8)}: isDead={isDead}, WasDead={prev.WasDead}, deaths={deaths}, prevDeaths={prev.Deaths}");
+            }
+
             // Detect death (transition from alive to dead - triggers immediately, not on respawn)
             if (isDead && !prev.WasDead)
+            {
                 events.Add("DEATH");
+                if (_debugOutput)
+                    Console.WriteLine($"[DEATH DEBUG] >>> DEATH EVENT TRIGGERED for {playerId.Substring(0, 8)}");
+            }
 
             // Detect respawn (transition from dead to alive)
             if (!isDead && prev.WasDead)
+            {
                 events.Add("RESPAWN");
+                if (_debugOutput)
+                    Console.WriteLine($"[DEATH DEBUG] >>> RESPAWN EVENT TRIGGERED for {playerId.Substring(0, 8)}");
+            }
 
             // Detect shooting (shots_fired increased)
             if (totalShotsFired > prev.ShotsFired)
