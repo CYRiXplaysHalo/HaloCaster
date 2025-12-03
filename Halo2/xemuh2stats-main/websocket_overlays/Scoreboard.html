@@ -496,16 +496,23 @@
                 const hasRedPlayers = validRedPlayers.length > 0;
                 const hasBluePlayers = validBluePlayers.length > 0;
 
-                // If no valid players at all, keep previous state (don't clear)
+                // Get elements
+                const redHeader = document.getElementById('red-team-header');
+                const blueHeader = document.getElementById('blue-team-header');
+                const teamGap = document.getElementById('team-gap');
+                const playersSection = document.getElementById('players-section');
+
+                // If no valid players at all, hide everything
                 if (!hasRedPlayers && !hasBluePlayers) {
+                    redHeader.style.display = 'none';
+                    blueHeader.style.display = 'none';
+                    teamGap.style.display = 'none';
+                    playersSection.innerHTML = '';
+                    playerRowCache.clear();
                     return;
                 }
 
                 // Show/hide team headers based on whether they have players
-                const redHeader = document.getElementById('red-team-header');
-                const blueHeader = document.getElementById('blue-team-header');
-                const teamGap = document.getElementById('team-gap');
-
                 redHeader.style.display = hasRedPlayers ? 'flex' : 'none';
                 blueHeader.style.display = hasBluePlayers ? 'flex' : 'none';
                 teamGap.style.display = (hasRedPlayers || hasBluePlayers) ? 'block' : 'none';
