@@ -1174,6 +1174,220 @@ namespace xemuh2stats
             ApplyTheme();
         }
 
+        private void heatmap_button_Click(object sender, EventArgs e)
+        {
+            GenerateDeathHeatmap();
+        }
+
+        private void GenerateDeathHeatmap()
+        {
+            try
+            {
+                // Get the most recent CSV file from the output directory
+                string outputDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "output");
+                if (!Directory.Exists(outputDir))
+                {
+                    MessageBox.Show("No output directory found. Start recording telemetry data first.", "Heatmap", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                var csvFiles = Directory.GetFiles(outputDir, "*_spectator.csv")
+                    .OrderByDescending(f => File.GetLastWriteTime(f))
+                    .ToList();
+
+                if (csvFiles.Count == 0)
+                {
+                    MessageBox.Show("No telemetry CSV files found. Start recording telemetry data first.", "Heatmap", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                // Let user select a file if multiple exist
+                string selectedFile = csvFiles[0];
+                if (csvFiles.Count > 1)
+                {
+                    using (var dialog = new OpenFileDialog())
+                    {
+                        dialog.Title = "Select Telemetry CSV for Heatmap";
+                        dialog.InitialDirectory = outputDir;
+                        dialog.Filter = "CSV files (*.csv)|*.csv";
+                        if (dialog.ShowDialog() != DialogResult.OK)
+                            return;
+                        selectedFile = dialog.FileName;
+                    }
+                }
+
+                // Parse death positions from CSV
+                var deathPositions = new List<(float x, float y, float z, string player, string map)>();
+                var lines = File.ReadAllLines(selectedFile);
+
+                if (lines.Length < 2)
+                {
+                    MessageBox.Show("CSV file is empty or has no data.", "Heatmap", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                // Find column indices from header
+                var header = lines[0].Split(',');
+                int posXIdx = Array.IndexOf(header, "PosX");
+                int posYIdx = Array.IndexOf(header, "PosY");
+                int posZIdx = Array.IndexOf(header, "PosZ");
+                int eventIdx = Array.IndexOf(header, "Event");
+                int playerIdx = Array.IndexOf(header, "PlayerName");
+                int mapIdx = Array.IndexOf(header, "MapName");
+
+                if (posXIdx < 0 || posYIdx < 0 || eventIdx < 0)
+                {
+                    MessageBox.Show("CSV format not recognized. Missing required columns.", "Heatmap", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                string currentMap = "";
+                for (int i = 1; i < lines.Length; i++)
+                {
+                    var parts = lines[i].Split(',');
+                    if (parts.Length <= eventIdx) continue;
+
+                    // Check if this row has a DEATH event
+                    if (parts[eventIdx].Contains("DEATH"))
+                    {
+                        if (float.TryParse(parts[posXIdx], out float x) &&
+                            float.TryParse(parts[posYIdx], out float y) &&
+                            float.TryParse(parts[posZIdx], out float z))
+                        {
+                            string playerName = playerIdx >= 0 && parts.Length > playerIdx ? parts[playerIdx] : "Unknown";
+                            string mapName = mapIdx >= 0 && parts.Length > mapIdx ? parts[mapIdx] : "Unknown";
+                            if (!string.IsNullOrEmpty(mapName)) currentMap = mapName;
+                            deathPositions.Add((x, y, z, playerName, currentMap));
+                        }
+                    }
+                    else if (mapIdx >= 0 && parts.Length > mapIdx && !string.IsNullOrEmpty(parts[mapIdx]))
+                    {
+                        currentMap = parts[mapIdx];
+                    }
+                }
+
+                if (deathPositions.Count == 0)
+                {
+                    MessageBox.Show("No death events found in the selected file.", "Heatmap", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                // Generate heatmap image
+                GenerateHeatmapImage(deathPositions, outputDir, currentMap);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error generating heatmap: {ex.Message}", "Heatmap Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void GenerateHeatmapImage(List<(float x, float y, float z, string player, string map)> deathPositions, string outputDir, string mapName)
+        {
+            // Find bounds
+            float minX = deathPositions.Min(p => p.x);
+            float maxX = deathPositions.Max(p => p.x);
+            float minY = deathPositions.Min(p => p.y);
+            float maxY = deathPositions.Max(p => p.y);
+
+            // Add padding
+            float paddingX = (maxX - minX) * 0.1f;
+            float paddingY = (maxY - minY) * 0.1f;
+            minX -= paddingX; maxX += paddingX;
+            minY -= paddingY; maxY += paddingY;
+
+            // Create image
+            int width = 800;
+            int height = 800;
+            float scaleX = width / Math.Max(maxX - minX, 1);
+            float scaleY = height / Math.Max(maxY - minY, 1);
+            float scale = Math.Min(scaleX, scaleY);
+
+            using (Bitmap bmp = new Bitmap(width, height))
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.Clear(System.Drawing.Color.FromArgb(20, 25, 30));
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+
+                // Create heatmap grid
+                int[,] heatGrid = new int[80, 80];
+                float cellWidth = (maxX - minX) / 80;
+                float cellHeight = (maxY - minY) / 80;
+
+                foreach (var pos in deathPositions)
+                {
+                    int gridX = Math.Clamp((int)((pos.x - minX) / cellWidth), 0, 79);
+                    int gridY = Math.Clamp((int)((pos.y - minY) / cellHeight), 0, 79);
+                    heatGrid[gridX, gridY]++;
+                }
+
+                int maxHeat = 1;
+                for (int x = 0; x < 80; x++)
+                    for (int y = 0; y < 80; y++)
+                        maxHeat = Math.Max(maxHeat, heatGrid[x, y]);
+
+                // Draw heatmap cells
+                for (int x = 0; x < 80; x++)
+                {
+                    for (int y = 0; y < 80; y++)
+                    {
+                        if (heatGrid[x, y] > 0)
+                        {
+                            float intensity = (float)heatGrid[x, y] / maxHeat;
+                            int r = (int)(255 * Math.Min(1, intensity * 2));
+                            int g2 = (int)(255 * Math.Max(0, 1 - intensity * 2));
+                            int alpha = (int)(100 + 155 * intensity);
+
+                            using (SolidBrush brush = new SolidBrush(System.Drawing.Color.FromArgb(alpha, r, g2, 0)))
+                            {
+                                float drawX = x * (width / 80f);
+                                float drawY = height - (y + 1) * (height / 80f);
+                                g.FillRectangle(brush, drawX, drawY, width / 80f + 1, height / 80f + 1);
+                            }
+                        }
+                    }
+                }
+
+                // Draw death points
+                foreach (var pos in deathPositions)
+                {
+                    float drawX = (pos.x - minX) * scale;
+                    float drawY = height - (pos.y - minY) * scale;
+                    using (SolidBrush brush = new SolidBrush(System.Drawing.Color.FromArgb(180, 255, 50, 50)))
+                    {
+                        g.FillEllipse(brush, drawX - 4, drawY - 4, 8, 8);
+                    }
+                }
+
+                // Draw title
+                using (Font font = new Font("Segoe UI", 16, FontStyle.Bold))
+                using (SolidBrush textBrush = new SolidBrush(System.Drawing.Color.White))
+                {
+                    g.DrawString($"Death Heatmap - {mapName}", font, textBrush, 10, 10);
+                }
+
+                // Draw stats
+                using (Font font = new Font("Segoe UI", 10))
+                using (SolidBrush textBrush = new SolidBrush(System.Drawing.Color.FromArgb(200, 200, 200)))
+                {
+                    g.DrawString($"Total Deaths: {deathPositions.Count}", font, textBrush, 10, height - 30);
+                }
+
+                // Save
+                string filename = $"heatmap_{mapName}_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+                string filepath = Path.Combine(outputDir, filename);
+                bmp.Save(filepath, System.Drawing.Imaging.ImageFormat.Png);
+
+                MessageBox.Show($"Heatmap saved to:\n{filepath}\n\nTotal deaths plotted: {deathPositions.Count}", "Heatmap Generated", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+                // Open the file
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = filepath,
+                    UseShellExecute = true
+                });
+            }
+        }
+
         private void ApplyTheme()
         {
             System.Drawing.Color backColor, foreColor, controlBackColor, gridBackColor, gridForeColor;

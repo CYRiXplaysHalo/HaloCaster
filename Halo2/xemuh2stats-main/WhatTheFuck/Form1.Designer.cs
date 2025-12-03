@@ -56,6 +56,7 @@
             this.label1 = new System.Windows.Forms.Label();
             this.xemu_launch_button = new System.Windows.Forms.Button();
             this.theme_toggle_button = new System.Windows.Forms.Button();
+            this.heatmap_button = new System.Windows.Forms.Button();
             this.players_tab_page = new System.Windows.Forms.TabPage();
             this.players_table = new System.Windows.Forms.DataGridView();
             this.column_player_emblem = new System.Windows.Forms.DataGridViewImageColumn();
@@ -1096,6 +1097,7 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(800, 687);
+            this.Controls.Add(this.heatmap_button);
             this.Controls.Add(this.theme_toggle_button);
             this.Controls.Add(this.statusStrip1);
             this.Controls.Add(this.main_tab_control);
@@ -1114,6 +1116,20 @@
             this.theme_toggle_button.Text = "☀";
             this.theme_toggle_button.UseVisualStyleBackColor = true;
             this.theme_toggle_button.Click += new System.EventHandler(this.theme_toggle_button_Click);
+            //
+            // heatmap_button
+            //
+            this.heatmap_button.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
+            this.heatmap_button.FlatAppearance.BorderSize = 0;
+            this.heatmap_button.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
+            this.heatmap_button.Font = new System.Drawing.Font("Segoe UI", 9F);
+            this.heatmap_button.Location = new System.Drawing.Point(660, 2);
+            this.heatmap_button.Name = "heatmap_button";
+            this.heatmap_button.Size = new System.Drawing.Size(95, 32);
+            this.heatmap_button.TabIndex = 101;
+            this.heatmap_button.Text = "Death Heatmap";
+            this.heatmap_button.UseVisualStyleBackColor = true;
+            this.heatmap_button.Click += new System.EventHandler(this.heatmap_button_Click);
             this.Name = "Form1";
             this.Text = "HaloCaster";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.Form1_FormClosing);
@@ -1186,6 +1202,7 @@
         private System.Windows.Forms.TextBox xemu_path_text_box;
         private System.Windows.Forms.Button xemu_launch_button;
         private System.Windows.Forms.Button theme_toggle_button;
+        private System.Windows.Forms.Button heatmap_button;
         private System.Windows.Forms.DataGridViewTextBoxColumn asdf_1;
         private System.Windows.Forms.DataGridViewTextBoxColumn debug_index_column;
         private System.Windows.Forms.DataGridViewTextBoxColumn asdf_2;
