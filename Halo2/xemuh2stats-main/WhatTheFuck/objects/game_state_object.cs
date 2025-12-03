@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Text;
 using System.Threading.Tasks;
 using WhatTheFuck.enums;
+using WhatTheFuck.extensions;
 using xemuh2stats;
 
 namespace WhatTheFuck.objects
