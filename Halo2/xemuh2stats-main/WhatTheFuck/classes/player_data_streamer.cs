@@ -43,6 +43,7 @@ namespace WhatTheFuck.classes
         {
             public ushort ShotsFired;
             public bool WasAirborne;
+            public bool WasDead; // Track death state transitions
             public byte FragGrenades;
             public byte PlasmaGrenades;
             public string Weapon;
@@ -412,7 +413,7 @@ namespace WhatTheFuck.classes
             catch { }
 
             // Detect events by comparing to previous state
-            string eventStr = DetectEvents(xboxId, actionStates, totalShotsFired, kills, deaths, medals);
+            string eventStr = DetectEvents(xboxId, actionStates, totalShotsFired, kills, deaths, medals, isDead);
 
             // Build CSV line
             return string.Format(
@@ -444,7 +445,7 @@ namespace WhatTheFuck.classes
         private static string DetectEvents(string playerId,
             (bool isCrouching, bool isAirborne, short airborneTicks, float crouchBlend,
             Vector3 velocity, byte weaponSlot, byte fragGrenades, byte plasmaGrenades,
-            string currentWeapon) current, ushort totalShotsFired, int kills, int deaths, s_medal_stats medals)
+            string currentWeapon) current, ushort totalShotsFired, int kills, int deaths, s_medal_stats medals, bool isDead)
         {
             List<string> events = new List<string>();
 
@@ -455,6 +456,7 @@ namespace WhatTheFuck.classes
                 {
                     ShotsFired = totalShotsFired,
                     WasAirborne = current.isAirborne,
+                    WasDead = isDead,
                     FragGrenades = current.fragGrenades,
                     PlasmaGrenades = current.plasmaGrenades,
                     Weapon = current.currentWeapon,
@@ -482,9 +484,13 @@ namespace WhatTheFuck.classes
             if (kills > prev.Kills)
                 events.Add($"KILL:{current.currentWeapon}");
 
-            // Detect death
-            if (deaths > prev.Deaths)
+            // Detect death (transition from alive to dead - triggers immediately, not on respawn)
+            if (isDead && !prev.WasDead)
                 events.Add("DEATH");
+
+            // Detect respawn (transition from dead to alive)
+            if (!isDead && prev.WasDead)
+                events.Add("RESPAWN");
 
             // Detect shooting (shots_fired increased)
             if (totalShotsFired > prev.ShotsFired)
@@ -534,6 +540,7 @@ namespace WhatTheFuck.classes
             // Update previous state
             prev.ShotsFired = totalShotsFired;
             prev.WasAirborne = current.isAirborne;
+            prev.WasDead = isDead;
             prev.FragGrenades = current.fragGrenades;
             prev.PlasmaGrenades = current.plasmaGrenades;
             prev.Weapon = current.currentWeapon;
