@@ -201,7 +201,7 @@ namespace WhatTheFuck.objects
                 bool isAirborne = airborneTicks > 0;
 
                 // Current weapon
-                string currentWeapon = unit_object_get_weapon_type(object_datum).ToString();
+                string currentWeapon = unit_object_get_weapon_type(object_datum).GetDisplayName();
 
                 return (isCrouching, isAirborne, currentWeapon);
             }
@@ -351,7 +351,7 @@ namespace WhatTheFuck.objects
                 byte plasmas = Program.memory.ReadByte(unit_addr + 0x31F);
 
                 // Current weapon
-                string currentWeapon = unit_object_get_weapon_type(object_datum).ToString();
+                string currentWeapon = unit_object_get_weapon_type(object_datum).GetDisplayName();
 
                 return (isCrouching, isAirborne, airborneTicks, crouchBlend,
                     velocity, weaponSlot, frags, plasmas, currentWeapon);
