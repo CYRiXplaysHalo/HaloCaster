@@ -253,6 +253,46 @@ namespace WhatTheFuck.objects
         }
 
         /// <summary>
+        /// Get the unit's current health (0.0 = dead, 1.0 = full health)
+        /// </summary>
+        public static float get_unit_health(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return 0f;
+
+            try
+            {
+                return Program.memory.ReadFloat(unit_addr + 0xD8);
+            }
+            catch
+            {
+                return 0f;
+            }
+        }
+
+        /// <summary>
+        /// Get the unit's current shield (0.0 = depleted, 1.0 = full, can be > 1.0 with overshield)
+        /// </summary>
+        public static float get_unit_shield(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return 0f;
+
+            try
+            {
+                return Program.memory.ReadFloat(unit_addr + 0xDC);
+            }
+            catch
+            {
+                return 0f;
+            }
+        }
+
+        /// <summary>
         /// Get the current weapon slot index (0-3)
         /// </summary>
         public static byte get_unit_weapon_slot(uint object_datum)

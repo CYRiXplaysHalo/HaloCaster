@@ -43,6 +43,22 @@ namespace WhatTheFuck.classes
             public byte PlasmaGrenades;
             public string Weapon;
             public byte WeaponSlot;
+            public int Kills;
+            public int Deaths;
+            // Medal tracking
+            public ushort DoubleKill;
+            public ushort TripleKill;
+            public ushort Killtacular;
+            public ushort KillFrenzy;
+            public ushort Killtrocity;
+            public ushort Killamanjaro;
+            public ushort SniperKill;
+            public ushort Assassin;
+            public ushort StickIt;
+            public ushort KillingSpree;
+            public ushort RunningRiot;
+            public ushort Rampage;
+            public ushort Overkill;
         }
 
         /// <summary>
@@ -53,6 +69,7 @@ namespace WhatTheFuck.classes
             "EmblemFg,EmblemBg,ColorPrimary,ColorSecondary,ColorTertiary,ColorQuaternary," +
             "PosX,PosY,PosZ,VelX,VelY,VelZ,Speed," +
             "Yaw,Pitch,YawDeg,PitchDeg," +
+            "Health,Shield," +
             "IsDead,RespawnTimer," +
             "IsCrouching,CrouchBlend,IsAirborne,AirborneTicks," +
             "WeaponSlot,CurrentWeapon,FragGrenades,PlasmaGrenades," +
@@ -320,6 +337,14 @@ namespace WhatTheFuck.classes
             // Calculate speed from velocity
             float speed = actionStates.velocity.Length();
 
+            // Get health and shield
+            float health = isDead ? 0f : game_state_object.get_unit_health(gameStatePlayer.unit_index);
+            float shield = isDead ? 0f : game_state_object.get_unit_shield(gameStatePlayer.unit_index);
+
+            // Get medal stats
+            s_medal_stats medals = new s_medal_stats();
+            try { medals = medal_stats.get(playerIndex); } catch { }
+
             // Get weapon stats for shooting detection
             ushort totalShotsFired = 0;
             try
@@ -333,7 +358,7 @@ namespace WhatTheFuck.classes
             catch { }
 
             // Detect events by comparing to previous state
-            string eventStr = DetectEvents(xboxId, actionStates, totalShotsFired);
+            string eventStr = DetectEvents(xboxId, actionStates, totalShotsFired, kills, deaths, medals);
 
             // Build CSV line
             return string.Format(
@@ -341,16 +366,18 @@ namespace WhatTheFuck.classes
                 "{5},{6},{7},{8},{9},{10}," + // Emblem and colors
                 "{11:F4},{12:F4},{13:F4},{14:F4},{15:F4},{16:F4},{17:F4}," + // Position, Velocity, Speed
                 "{18:F4},{19:F4},{20:F2},{21:F2}," + // Yaw, Pitch (rad and deg)
-                "{22},{23}," +                // IsDead, RespawnTimer
-                "{24},{25:F3},{26},{27}," +   // Crouch, CrouchBlend, Airborne, AirborneTicks
-                "{28},{29},{30},{31}," +      // WeaponSlot, Weapon, Frags, Plasmas
-                "{32},{33},{34}," +           // Kills, Deaths, Assists
-                "{35}",                        // Event
+                "{22:F3},{23:F3}," +          // Health, Shield
+                "{24},{25}," +                // IsDead, RespawnTimer
+                "{26},{27:F3},{28},{29}," +   // Crouch, CrouchBlend, Airborne, AirborneTicks
+                "{30},{31},{32},{33}," +      // WeaponSlot, Weapon, Frags, Plasmas
+                "{34},{35},{36}," +           // Kills, Deaths, Assists
+                "{37}",                        // Event
                 timestamp, Escape(playerName), team, xboxId, machineId,
                 emblemFg, emblemBg, primaryColor, secondaryColor, tertiaryColor, quaternaryColor,
                 position.X, position.Y, position.Z,
                 actionStates.velocity.X, actionStates.velocity.Y, actionStates.velocity.Z, speed,
                 yaw, pitch, yawDeg, pitchDeg,
+                health, shield,
                 isDead, respawnTimer,
                 actionStates.isCrouching, actionStates.crouchBlend,
                 actionStates.isAirborne, actionStates.airborneTicks,
@@ -363,7 +390,7 @@ namespace WhatTheFuck.classes
         private static string DetectEvents(string playerId,
             (bool isCrouching, bool isAirborne, short airborneTicks, float crouchBlend,
             Vector3 velocity, byte weaponSlot, byte fragGrenades, byte plasmaGrenades,
-            string currentWeapon) current, ushort totalShotsFired)
+            string currentWeapon) current, ushort totalShotsFired, int kills, int deaths, s_medal_stats medals)
         {
             List<string> events = new List<string>();
 
@@ -377,10 +404,33 @@ namespace WhatTheFuck.classes
                     FragGrenades = current.fragGrenades,
                     PlasmaGrenades = current.plasmaGrenades,
                     Weapon = current.currentWeapon,
-                    WeaponSlot = current.weaponSlot
+                    WeaponSlot = current.weaponSlot,
+                    Kills = kills,
+                    Deaths = deaths,
+                    DoubleKill = medals.double_kill,
+                    TripleKill = medals.triple_kill,
+                    Killtacular = medals.killtacular,
+                    KillFrenzy = medals.kill_frenzy,
+                    Killtrocity = medals.killtrocity,
+                    Killamanjaro = medals.killamanjaro,
+                    SniperKill = medals.sniper_kill,
+                    Assassin = medals.assassin,
+                    StickIt = medals.stick_it,
+                    KillingSpree = medals.killing_spree,
+                    RunningRiot = medals.running_riot,
+                    Rampage = medals.rampage,
+                    Overkill = medals.over_kill
                 };
                 return "";
             }
+
+            // Detect kill (with weapon info)
+            if (kills > prev.Kills)
+                events.Add($"KILL:{current.currentWeapon}");
+
+            // Detect death
+            if (deaths > prev.Deaths)
+                events.Add("DEATH");
 
             // Detect shooting (shots_fired increased)
             if (totalShotsFired > prev.ShotsFired)
@@ -412,6 +462,21 @@ namespace WhatTheFuck.classes
             if (current.plasmaGrenades > prev.PlasmaGrenades)
                 events.Add("PICKUP_PLASMA");
 
+            // Detect medals
+            if (medals.double_kill > prev.DoubleKill) events.Add("MEDAL:DOUBLE_KILL");
+            if (medals.triple_kill > prev.TripleKill) events.Add("MEDAL:TRIPLE_KILL");
+            if (medals.killtacular > prev.Killtacular) events.Add("MEDAL:KILLTACULAR");
+            if (medals.kill_frenzy > prev.KillFrenzy) events.Add("MEDAL:KILL_FRENZY");
+            if (medals.killtrocity > prev.Killtrocity) events.Add("MEDAL:KILLTROCITY");
+            if (medals.killamanjaro > prev.Killamanjaro) events.Add("MEDAL:KILLAMANJARO");
+            if (medals.sniper_kill > prev.SniperKill) events.Add("MEDAL:SNIPER_KILL");
+            if (medals.assassin > prev.Assassin) events.Add("MEDAL:ASSASSIN");
+            if (medals.stick_it > prev.StickIt) events.Add("MEDAL:STICK_IT");
+            if (medals.killing_spree > prev.KillingSpree) events.Add("MEDAL:KILLING_SPREE");
+            if (medals.running_riot > prev.RunningRiot) events.Add("MEDAL:RUNNING_RIOT");
+            if (medals.rampage > prev.Rampage) events.Add("MEDAL:RAMPAGE");
+            if (medals.over_kill > prev.Overkill) events.Add("MEDAL:OVERKILL");
+
             // Update previous state
             prev.ShotsFired = totalShotsFired;
             prev.WasAirborne = current.isAirborne;
@@ -419,6 +484,21 @@ namespace WhatTheFuck.classes
             prev.PlasmaGrenades = current.plasmaGrenades;
             prev.Weapon = current.currentWeapon;
             prev.WeaponSlot = current.weaponSlot;
+            prev.Kills = kills;
+            prev.Deaths = deaths;
+            prev.DoubleKill = medals.double_kill;
+            prev.TripleKill = medals.triple_kill;
+            prev.Killtacular = medals.killtacular;
+            prev.KillFrenzy = medals.kill_frenzy;
+            prev.Killtrocity = medals.killtrocity;
+            prev.Killamanjaro = medals.killamanjaro;
+            prev.SniperKill = medals.sniper_kill;
+            prev.Assassin = medals.assassin;
+            prev.StickIt = medals.stick_it;
+            prev.KillingSpree = medals.killing_spree;
+            prev.RunningRiot = medals.running_riot;
+            prev.Rampage = medals.rampage;
+            prev.Overkill = medals.over_kill;
 
             return events.Count > 0 ? string.Join("|", events) : "";
         }
