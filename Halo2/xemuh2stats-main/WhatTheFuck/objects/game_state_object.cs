@@ -289,7 +289,11 @@ namespace WhatTheFuck.objects
 
             try
             {
-                return Program.memory.ReadFloat(unit_addr + 0xD8);
+                float health = Program.memory.ReadFloat(unit_addr + 0xD8);
+                // Validate the result
+                if (float.IsNaN(health) || float.IsInfinity(health) || health < 0f)
+                    return 0f;
+                return Math.Min(health, 1f); // Cap at 1.0
             }
             catch
             {
@@ -309,7 +313,11 @@ namespace WhatTheFuck.objects
 
             try
             {
-                return Program.memory.ReadFloat(unit_addr + 0xDC);
+                float shield = Program.memory.ReadFloat(unit_addr + 0xDC);
+                // Validate the result - return 0 for NaN/invalid
+                if (float.IsNaN(shield) || float.IsInfinity(shield) || shield < 0f)
+                    return 0f;
+                return shield; // Can be > 1.0 with overshield
             }
             catch
             {
@@ -376,6 +384,11 @@ namespace WhatTheFuck.objects
                 // Grenade counts are typically at offset 0x31E (frag) and 0x31F (plasma)
                 byte frags = Program.memory.ReadByte(unit_addr + 0x31E);
                 byte plasmas = Program.memory.ReadByte(unit_addr + 0x31F);
+
+                // Validate grenade counts - max is typically 4, 255 means invalid data
+                if (frags > 8) frags = 0;
+                if (plasmas > 8) plasmas = 0;
+
                 return (frags, plasmas);
             }
             catch
@@ -400,6 +413,9 @@ namespace WhatTheFuck.objects
             {
                 // Crouch blend (0 = standing, 1 = crouched)
                 float crouchBlend = Program.memory.ReadFloat(unit_addr + 0x4AC);
+                // Validate crouch blend
+                if (float.IsNaN(crouchBlend) || float.IsInfinity(crouchBlend) || crouchBlend < 0f)
+                    crouchBlend = 0f;
                 bool isCrouching = crouchBlend > 0.5f;
 
                 // Airborne ticks
@@ -408,6 +424,9 @@ namespace WhatTheFuck.objects
 
                 // Velocity
                 Vector3 velocity = Program.memory.ReadStruct<Vector3>(unit_addr + 0x68);
+                // Validate velocity
+                if (float.IsNaN(velocity.X) || float.IsNaN(velocity.Y) || float.IsNaN(velocity.Z))
+                    velocity = Vector3.Zero;
 
                 // Weapon slot
                 byte weaponSlot = Program.memory.ReadByte(unit_addr + 534);
@@ -415,6 +434,9 @@ namespace WhatTheFuck.objects
                 // Grenade counts
                 byte frags = Program.memory.ReadByte(unit_addr + 0x31E);
                 byte plasmas = Program.memory.ReadByte(unit_addr + 0x31F);
+                // Validate grenade counts - max is typically 4, 255 means invalid data
+                if (frags > 8) frags = 0;
+                if (plasmas > 8) plasmas = 0;
 
                 // Current weapon
                 string currentWeapon = unit_object_get_weapon_type(object_datum).GetDisplayName();
