@@ -411,13 +411,10 @@
                 if (updateInterval) clearInterval(updateInterval);
                 client.disconnect();
 
-                // Clear scoreboard
+                // Don't clear scoreboard - keep previous game data until new game populates
+                // Just reset the data references so new data will come in
                 redTeamData = null;
                 blueTeamData = null;
-                playerRowCache.clear();
-                document.getElementById('players-section').innerHTML = '';
-                document.getElementById('red-team-score').textContent = '0';
-                document.getElementById('blue-team-score').textContent = '0';
 
                 // Create new client and reconnect
                 client = new websocket_client();
@@ -487,9 +484,22 @@
                 const gameType = redTeamData?.game_type || blueTeamData?.game_type;
                 const useTimeFormat = isTimeBasedGameType(gameType);
 
-                // Check if teams have players
-                const hasRedPlayers = redTeamData?.players?.length > 0;
-                const hasBluePlayers = blueTeamData?.players?.length > 0;
+                // Filter out Unknown/empty players
+                const validRedPlayers = redTeamData?.players?.filter(p =>
+                    p.name && p.name !== 'Unknown' && p.name.trim() !== ''
+                ) || [];
+                const validBluePlayers = blueTeamData?.players?.filter(p =>
+                    p.name && p.name !== 'Unknown' && p.name.trim() !== ''
+                ) || [];
+
+                // Check if teams have valid players
+                const hasRedPlayers = validRedPlayers.length > 0;
+                const hasBluePlayers = validBluePlayers.length > 0;
+
+                // If no valid players at all, keep previous state (don't clear)
+                if (!hasRedPlayers && !hasBluePlayers) {
+                    return;
+                }
 
                 // Show/hide team headers based on whether they have players
                 const redHeader = document.getElementById('red-team-header');
@@ -514,18 +524,14 @@
 
                 const playersSection = document.getElementById('players-section');
 
-                // Collect all current players
+                // Collect all current valid players
                 const allPlayers = [];
-                if (redTeamData && redTeamData.players) {
-                    redTeamData.players.forEach((player, idx) => {
-                        allPlayers.push({ player, teamColor: 'red', gameType: redTeamData.game_type, id: `red-${idx}` });
-                    });
-                }
-                if (blueTeamData && blueTeamData.players) {
-                    blueTeamData.players.forEach((player, idx) => {
-                        allPlayers.push({ player, teamColor: 'blue', gameType: blueTeamData.game_type, id: `blue-${idx}` });
-                    });
-                }
+                validRedPlayers.forEach((player, idx) => {
+                    allPlayers.push({ player, teamColor: 'red', gameType: redTeamData.game_type, id: `red-${idx}` });
+                });
+                validBluePlayers.forEach((player, idx) => {
+                    allPlayers.push({ player, teamColor: 'blue', gameType: blueTeamData.game_type, id: `blue-${idx}` });
+                });
 
                 // Track which rows we've seen this update
                 const seenIds = new Set();
