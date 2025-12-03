@@ -74,7 +74,7 @@ namespace WhatTheFuck.classes
         /// </summary>
         private static readonly string CSV_HEADER =
             "Timestamp,MapName,GameType,PlayerName,Team,XboxId,MachineId," +
-            "EmblemCode," +
+            "P,S,EP,ES,EF,EB," +
             "PosX,PosY,PosZ,VelX,VelY,VelZ,Speed," +
             "Yaw,Pitch,YawDeg,PitchDeg," +
             "Health,Shield," +
@@ -343,15 +343,14 @@ namespace WhatTheFuck.classes
             var realTimePlayer = real_time_player_stats.get(playerIndex);
             int team = (int)realTimePlayer.player.team_index;
 
-            // Build emblem code using query param format (matches http://104.207.143.249:3001/)
+            // Get emblem codes (P, S, EP, ES, EF, EB) for http://104.207.143.249:3001/
             var profile = realTimePlayer.player.profile_traits.profile;
-            int primaryColor = (int)profile.primary_color;
-            int secondaryColor = (int)profile.secondary_color;
-            int tertiaryColor = (int)profile.tertiary_color;
-            int quaternaryColor = (int)profile.quaternary_color;
-            int emblemForeground = (int)profile.emblem_info.foreground_emblem;
-            int emblemBackground = (int)profile.emblem_info.background_emblem;
-            string emblemCode = $"P={primaryColor}&S={secondaryColor}&EP={tertiaryColor}&ES={quaternaryColor}&EF={emblemForeground}&EB={emblemBackground}&ET=0";
+            int P = (int)profile.primary_color;       // Plate color
+            int S = (int)profile.secondary_color;     // Secondary color
+            int EP = (int)profile.tertiary_color;     // Emblem primary color
+            int ES = (int)profile.quaternary_color;   // Emblem secondary color
+            int EF = (int)profile.emblem_info.foreground_emblem;  // Emblem foreground
+            int EB = (int)profile.emblem_info.background_emblem;  // Emblem background
 
             // Get alive/dead state
             bool isDead = gameStatePlayer.respawn_time != 0;
@@ -438,17 +437,17 @@ namespace WhatTheFuck.classes
             // Build CSV line
             return string.Format(
                 "{0},{1},{2},{3},{4},{5},{6}," +      // Timestamp, Map, GameType, Name, Team, XboxId, MachineId
-                "{7}," +                              // EmblemURL
-                "{8:F4},{9:F4},{10:F4},{11:F4},{12:F4},{13:F4},{14:F4}," + // Position, Velocity, Speed
-                "{15:F4},{16:F4},{17:F2},{18:F2}," +  // Yaw, Pitch (rad and deg)
-                "{19:F3},{20:F3}," +                  // Health, Shield
-                "{21},{22}," +                        // IsDead, RespawnTimer
-                "{23},{24:F3},{25},{26}," +           // Crouch, CrouchBlend, Airborne, AirborneTicks
-                "{27},{28},{29},{30}," +              // WeaponSlot, Weapon, Frags, Plasmas
-                "{31},{32},{33}," +                   // Kills, Deaths, Assists
-                "{34}",                               // Event
+                "{7},{8},{9},{10},{11},{12}," +       // P, S, EP, ES, EF, EB (emblem codes)
+                "{13:F4},{14:F4},{15:F4},{16:F4},{17:F4},{18:F4},{19:F4}," + // Position, Velocity, Speed
+                "{20:F4},{21:F4},{22:F2},{23:F2}," +  // Yaw, Pitch (rad and deg)
+                "{24:F3},{25:F3}," +                  // Health, Shield
+                "{26},{27}," +                        // IsDead, RespawnTimer
+                "{28},{29:F3},{30},{31}," +           // Crouch, CrouchBlend, Airborne, AirborneTicks
+                "{32},{33},{34},{35}," +              // WeaponSlot, Weapon, Frags, Plasmas
+                "{36},{37},{38}," +                   // Kills, Deaths, Assists
+                "{39}",                               // Event
                 timestamp, Escape(mapName), Escape(gameType), Escape(playerName), team, xboxId, machineId,
-                emblemCode,
+                P, S, EP, ES, EF, EB,
                 position.X, position.Y, position.Z,
                 actionStates.velocity.X, actionStates.velocity.Y, actionStates.velocity.Z, speed,
                 yaw, pitch, yawDeg, pitchDeg,
