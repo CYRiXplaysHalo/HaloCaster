@@ -993,7 +993,6 @@ namespace xemuh2stats
                         if (!int.TryParse(spectator_port_text_box.Text, out streamerPort))
                             streamerPort = 2222;
                         player_data_streamer.start_server(targetIp, streamerPort);
-                        player_data_streamer.set_debug_output(true); // Enable death debug logging
 
                         // Streamer always starts now (works locally even without listener)
                         spectator_start_button.Text = "Stop Streaming";
@@ -1208,7 +1207,6 @@ namespace xemuh2stats
                     port = 2222;
 
                 player_data_streamer.start_server(targetIp, port);
-                player_data_streamer.set_debug_output(true); // Enable death debug logging
 
                 // Streamer always starts now (works locally even without listener)
                 spectator_start_button.Text = "Stop Streaming";

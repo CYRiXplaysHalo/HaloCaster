@@ -357,12 +357,6 @@ namespace WhatTheFuck.classes
             // Get respawn timer (only valid when dead)
             int respawnTimer = isDead ? gameStatePlayer.field_160 : 0;
 
-            // Debug: log raw death detection values
-            if (_debugOutput)
-            {
-                Console.WriteLine($"[DEATH RAW] {playerName}: unit_index={gameStatePlayer.unit_index:X}, isDead={isDead}");
-            }
-
             // Get score stats
             int kills = realTimePlayer.game_stats.kills;
             int deaths = realTimePlayer.game_stats.deaths;
@@ -504,27 +498,13 @@ namespace WhatTheFuck.classes
             if (kills > prev.Kills)
                 events.Add($"KILL:{current.currentWeapon}");
 
-            // Debug death state - always log when debug is enabled
-            if (_debugOutput)
-            {
-                Console.WriteLine($"[DEATH DEBUG] Player {playerId.Substring(0, 8)}: isDead={isDead}, WasDead={prev.WasDead}, deaths={deaths}, prevDeaths={prev.Deaths}");
-            }
-
-            // Detect death (transition from alive to dead - triggers immediately, not on respawn)
+            // Detect death (transition from alive to dead)
             if (isDead && !prev.WasDead)
-            {
                 events.Add("DEATH");
-                if (_debugOutput)
-                    Console.WriteLine($"[DEATH DEBUG] >>> DEATH EVENT TRIGGERED for {playerId.Substring(0, 8)}");
-            }
 
             // Detect respawn (transition from dead to alive)
             if (!isDead && prev.WasDead)
-            {
                 events.Add("RESPAWN");
-                if (_debugOutput)
-                    Console.WriteLine($"[DEATH DEBUG] >>> RESPAWN EVENT TRIGGERED for {playerId.Substring(0, 8)}");
-            }
 
             // Detect shooting (shots_fired increased)
             if (totalShotsFired > prev.ShotsFired)
@@ -647,32 +627,6 @@ namespace WhatTheFuck.classes
                         string line = BuildPlayerDataLine(i, timestamp, mapName, gameType);
                         if (!string.IsNullOrEmpty(line))
                             sb.AppendLine(line);
-                    }
-                    catch { }
-                }
-
-                // Debug: Show death state for each player
-                sb.AppendLine();
-                sb.AppendLine("=== DEATH DEBUG ===");
-                for (int i = 0; i < playerCount; i++)
-                {
-                    try
-                    {
-                        var gsp = game_state_player.get(i);
-                        string name = game_state_player.name(i);
-                        if (string.IsNullOrWhiteSpace(name) || gsp.identifier == 0) continue;
-
-                        bool isDead = gsp.unit_index == uint.MaxValue;
-                        string xboxId = gsp.identifier.ToString("X16").Substring(0, 8);
-
-                        // Get previous state
-                        string prevState = "NEW";
-                        if (_previousStates.TryGetValue(gsp.identifier.ToString("X16"), out PlayerState prev))
-                        {
-                            prevState = prev.WasDead ? "WAS_DEAD" : "WAS_ALIVE";
-                        }
-
-                        sb.AppendLine($"{name}: unit_index={gsp.unit_index:X8} | isDead={isDead} | {prevState}");
                     }
                     catch { }
                 }
