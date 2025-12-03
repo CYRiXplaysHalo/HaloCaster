@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Numerics;
@@ -70,10 +71,25 @@ namespace WhatTheFuck.classes
         }
 
         /// <summary>
-        /// CSV Header with all spectator data fields
+        /// CSV Header with all spectator data fields (for network streaming)
         /// </summary>
         private static readonly string CSV_HEADER =
             "Timestamp,MapName,GameType,PlayerName,Team,XboxId,MachineId," +
+            "EmblemFg,EmblemBg,ColorPrimary,ColorSecondary,ColorTertiary,ColorQuaternary," +
+            "PosX,PosY,PosZ,VelX,VelY,VelZ,Speed," +
+            "Yaw,Pitch,YawDeg,PitchDeg," +
+            "Health,Shield," +
+            "IsDead,RespawnTimer," +
+            "IsCrouching,CrouchBlend,IsAirborne,AirborneTicks," +
+            "WeaponSlot,CurrentWeapon,FragGrenades,PlasmaGrenades," +
+            "Kills,Deaths,Assists," +
+            "Event";
+
+        /// <summary>
+        /// CSV Header for file output (no XboxId/MachineId for privacy)
+        /// </summary>
+        private static readonly string CSV_FILE_HEADER =
+            "Timestamp,MapName,GameType,PlayerName,Team," +
             "EmblemFg,EmblemBg,ColorPrimary,ColorSecondary,ColorTertiary,ColorQuaternary," +
             "PosX,PosY,PosZ,VelX,VelY,VelZ,Speed," +
             "Yaw,Pitch,YawDeg,PitchDeg," +
@@ -181,7 +197,7 @@ namespace WhatTheFuck.classes
 
                 _csvFilePath = Path.Combine(outputDir, $"{timestamp}_spectator.csv");
                 _csvWriter = new StreamWriter(_csvFilePath, false, Encoding.UTF8);
-                _csvWriter.WriteLine(CSV_HEADER);
+                _csvWriter.WriteLine(CSV_FILE_HEADER);
                 _csvWriter.Flush();
                 _previousStates.Clear();
 
@@ -303,12 +319,12 @@ namespace WhatTheFuck.classes
                         catch { }
                     }
 
-                    // Write to CSV file
+                    // Write to CSV file (strip XboxId and MachineId columns for privacy)
                     if (_csvWriter != null)
                     {
                         try
                         {
-                            _csvWriter.Write(data);
+                            _csvWriter.Write(StripIdColumns(data));
                             _csvWriter.Flush();
                         }
                         catch { }
@@ -722,6 +738,34 @@ namespace WhatTheFuck.classes
             if (field.Contains(",") || field.Contains("\"") || field.Contains("\n") || field.Contains("\r"))
                 return "\"" + field.Replace("\"", "\"\"") + "\"";
             return field;
+        }
+
+        /// <summary>
+        /// Strip XboxId and MachineId columns (indices 5 and 6) from CSV data for file output
+        /// </summary>
+        private static string StripIdColumns(string data)
+        {
+            if (string.IsNullOrEmpty(data)) return data;
+
+            var lines = data.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            var result = new StringBuilder();
+
+            foreach (var line in lines)
+            {
+                var cols = line.Split(',');
+                if (cols.Length > 7)
+                {
+                    // Remove columns 5 (XboxId) and 6 (MachineId)
+                    var filtered = cols.Take(5).Concat(cols.Skip(7));
+                    result.AppendLine(string.Join(",", filtered));
+                }
+                else
+                {
+                    result.AppendLine(line);
+                }
+            }
+
+            return result.ToString();
         }
     }
 }
