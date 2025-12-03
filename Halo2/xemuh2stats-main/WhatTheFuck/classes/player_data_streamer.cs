@@ -282,8 +282,10 @@ namespace WhatTheFuck.classes
             var gameStatePlayer = game_state_player.get(playerIndex);
             string playerName = game_state_player.name(playerIndex);
 
+            // Skip invalid players
             if (string.IsNullOrWhiteSpace(playerName)) return null;
             if (gameStatePlayer.unit_index == uint.MaxValue) return null;
+            if (gameStatePlayer.identifier == 0) return null; // Skip players with no identifier
 
             // Get Xbox ID and Machine ID
             string xboxId = gameStatePlayer.identifier.ToString("X16");

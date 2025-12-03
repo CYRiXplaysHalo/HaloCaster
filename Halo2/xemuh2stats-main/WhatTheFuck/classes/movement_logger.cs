@@ -128,7 +128,10 @@ namespace WhatTheFuck.classes
                 var gameStatePlayer = game_state_player.get(playerIndex);
                 string playerName = game_state_player.name(playerIndex);
 
+                // Skip invalid players
                 if (string.IsNullOrWhiteSpace(playerName))
+                    return;
+                if (gameStatePlayer.identifier == 0)
                     return;
 
                 var realTimePlayer = real_time_player_stats.get(playerIndex);
