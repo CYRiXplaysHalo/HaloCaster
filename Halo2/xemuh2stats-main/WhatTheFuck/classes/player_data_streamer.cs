@@ -651,6 +651,32 @@ namespace WhatTheFuck.classes
                     catch { }
                 }
 
+                // Debug: Show death state for each player
+                sb.AppendLine();
+                sb.AppendLine("=== DEATH DEBUG ===");
+                for (int i = 0; i < playerCount; i++)
+                {
+                    try
+                    {
+                        var gsp = game_state_player.get(i);
+                        string name = game_state_player.name(i);
+                        if (string.IsNullOrWhiteSpace(name) || gsp.identifier == 0) continue;
+
+                        bool isDead = gsp.unit_index == uint.MaxValue;
+                        string xboxId = gsp.identifier.ToString("X16").Substring(0, 8);
+
+                        // Get previous state
+                        string prevState = "NEW";
+                        if (_previousStates.TryGetValue(gsp.identifier.ToString("X16"), out PlayerState prev))
+                        {
+                            prevState = prev.WasDead ? "WAS_DEAD" : "WAS_ALIVE";
+                        }
+
+                        sb.AppendLine($"{name}: unit_index={gsp.unit_index:X8} | isDead={isDead} | {prevState}");
+                    }
+                    catch { }
+                }
+
                 sb.AppendLine("=====================================");
                 return sb.ToString();
             }
