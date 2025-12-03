@@ -66,7 +66,7 @@ namespace xemuh2stats
             try
             {
                 // Direct PNG image endpoint for emblems
-                string url = $"https://h2emblem.carnagereport.workers.dev/P{primaryColor}-S{secondaryColor}-EP{tertiaryColor}-ES{quaternaryColor}-EF{emblemForeground}-EB{emblemBackground}-ET0.png";
+                string url = $"http://104.207.143.249:3001/P{primaryColor}-S{secondaryColor}-EP{tertiaryColor}-ES{quaternaryColor}-EF{emblemForeground}-EB{emblemBackground}-ET0.png";
 
                 using (WebClient client = new WebClient())
                 {

@@ -235,7 +235,7 @@ namespace WhatTheFuck.classes
                 player_data.Add("secondary_color", secondaryCol);
                 player_data.Add("tertiary_color", tertiaryCol);
                 player_data.Add("quaternary_color", quaternaryCol);
-                player_data.Add("emblem_url", $"https://h2emblem.carnagereport.workers.dev/P{primaryCol}-S{secondaryCol}-EP{tertiaryCol}-ES{quaternaryCol}-EF{emblemFg}-EB{emblemBg}-ET0.png");
+                player_data.Add("emblem_url", $"http://104.207.143.249:3001/P{primaryCol}-S{secondaryCol}-EP{tertiaryCol}-ES{quaternaryCol}-EF{emblemFg}-EB{emblemBg}-ET0.png");
 
                 // Current weapon
                 if (state_player.unit_index != uint.MaxValue)
