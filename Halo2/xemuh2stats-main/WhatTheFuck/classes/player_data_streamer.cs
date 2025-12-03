@@ -323,10 +323,12 @@ namespace WhatTheFuck.classes
             var gameStatePlayer = game_state_player.get(playerIndex);
             string playerName = game_state_player.name(playerIndex);
 
-            // Skip invalid players
+            // Skip invalid players (but NOT dead players - they have unit_index == MaxValue)
             if (string.IsNullOrWhiteSpace(playerName)) return null;
-            if (gameStatePlayer.unit_index == uint.MaxValue) return null;
             if (gameStatePlayer.identifier == 0) return null; // Skip players with no identifier
+
+            // Player is dead when unit_index is invalid (MaxValue)
+            bool isDead = gameStatePlayer.unit_index == uint.MaxValue;
 
             // Get Xbox ID and Machine ID
             string xboxId = gameStatePlayer.identifier.ToString("X16");
@@ -352,14 +354,13 @@ namespace WhatTheFuck.classes
             int EF = (int)profile.emblem_info.foreground_emblem;  // Emblem foreground
             int EB = (int)profile.emblem_info.background_emblem;  // Emblem background
 
-            // Get alive/dead state
-            bool isDead = gameStatePlayer.respawn_time != 0;
+            // Get respawn timer (only valid when dead)
             int respawnTimer = isDead ? gameStatePlayer.field_160 : 0;
 
             // Debug: log raw death detection values
             if (_debugOutput)
             {
-                Console.WriteLine($"[DEATH RAW] {playerName}: respawn_time={gameStatePlayer.respawn_time}, field_160={gameStatePlayer.field_160}, isDead={isDead}");
+                Console.WriteLine($"[DEATH RAW] {playerName}: unit_index={gameStatePlayer.unit_index:X}, isDead={isDead}");
             }
 
             // Get score stats
