@@ -302,16 +302,17 @@ namespace xemuh2stats
                     dump_lock = false;
                 }
 
-                // Update spectator mode client count and telemetry display
+                // Update spectator mode status and telemetry display
                 if (player_data_streamer.is_running())
                 {
-                    spectator_clients_label.Text = $"Connected Clients: {player_data_streamer.get_client_count()}";
+                    spectator_status_label.Text = $"Status: {player_data_streamer.get_connection_status()}";
+                    spectator_clients_label.Text = $"Connected: {(player_data_streamer.is_connected() ? "Yes" : "No")}";
+                }
 
-                    // Update telemetry display if spectator tab is active
-                    if (main_tab_control.SelectedTab == spectator_tab_page)
-                    {
-                        update_telemetry_display();
-                    }
+                // Always update telemetry display when spectator tab is active (regardless of connection)
+                if (main_tab_control.SelectedTab == spectator_tab_page)
+                {
+                    update_telemetry_display();
                 }
 
                 switch (main_tab_control.SelectedTab.Text)
@@ -993,13 +994,11 @@ namespace xemuh2stats
                             streamerPort = 2222;
                         player_data_streamer.start_server(targetIp, streamerPort);
 
-                        if (player_data_streamer.is_running())
-                        {
-                            spectator_start_button.Text = "Stop Streaming";
-                            spectator_status_label.Text = $"Status: Sending to {targetIp}:{streamerPort}";
-                            spectator_ip_text_box.Enabled = false;
-                            spectator_port_text_box.Enabled = false;
-                        }
+                        // Streamer always starts now (works locally even without listener)
+                        spectator_start_button.Text = "Stop Streaming";
+                        spectator_status_label.Text = $"Status: {player_data_streamer.get_connection_status()}";
+                        spectator_ip_text_box.Enabled = false;
+                        spectator_port_text_box.Enabled = false;
 
                         UpdateHookStatus("Ready - Hooked");
                     }
@@ -1201,7 +1200,7 @@ namespace xemuh2stats
         {
             if (!player_data_streamer.is_running())
             {
-                // Start the UDP streamer with configured target IP and port
+                // Start the streamer with configured target IP and port
                 string targetIp = spectator_ip_text_box.Text;
                 int port;
                 if (!int.TryParse(spectator_port_text_box.Text, out port))
@@ -1209,17 +1208,11 @@ namespace xemuh2stats
 
                 player_data_streamer.start_server(targetIp, port);
 
-                if (player_data_streamer.is_running())
-                {
-                    spectator_start_button.Text = "Stop Streaming";
-                    spectator_status_label.Text = $"Status: Sending to {targetIp}:{port}";
-                    spectator_ip_text_box.Enabled = false;
-                    spectator_port_text_box.Enabled = false;
-                }
-                else
-                {
-                    spectator_status_label.Text = "Status: Failed to start";
-                }
+                // Streamer always starts now (works locally even without listener)
+                spectator_start_button.Text = "Stop Streaming";
+                spectator_status_label.Text = $"Status: {player_data_streamer.get_connection_status()}";
+                spectator_ip_text_box.Enabled = false;
+                spectator_port_text_box.Enabled = false;
             }
             else
             {
@@ -1227,7 +1220,7 @@ namespace xemuh2stats
                 player_data_streamer.stop_server();
                 spectator_start_button.Text = "Start Streaming";
                 spectator_status_label.Text = "Status: Stopped";
-                spectator_clients_label.Text = "Connected Clients: 0";
+                spectator_clients_label.Text = "Connected: No";
                 spectator_ip_text_box.Enabled = true;
                 spectator_port_text_box.Enabled = true;
             }

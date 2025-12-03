@@ -95,18 +95,36 @@ namespace WhatTheFuck.classes
             _port = port;
             _previousStates.Clear();
 
+            // Always mark as running - streaming works locally even without a remote listener
+            _isRunning = true;
+
+            // Try to connect to remote listener (optional - will retry on each broadcast)
+            try_connect();
+        }
+
+        /// <summary>
+        /// Attempt to connect to the remote listener. Called on start and retried during broadcast.
+        /// </summary>
+        private static void try_connect()
+        {
+            // Already connected
+            if (_tcpClient != null && _tcpClient.Connected) return;
+
             try
             {
+                // Clean up old connections
+                try { _tcpStream?.Close(); } catch { }
+                try { _tcpClient?.Close(); } catch { }
+                try { _udpClient?.Close(); } catch { }
+
                 // Connect as TCP client to the receiver
                 _tcpClient = new TcpClient();
-                _tcpClient.Connect(targetIp, port);
+                _tcpClient.Connect(_targetIp, _port);
                 _tcpStream = _tcpClient.GetStream();
 
                 // Also set up UDP for broadcast
                 _udpClient = new UdpClient();
-                _udpClient.Connect(targetIp, port);
-
-                _isRunning = true;
+                _udpClient.Connect(_targetIp, _port);
 
                 // Send CSV header on connection
                 string header = CSV_HEADER + "\n";
@@ -114,12 +132,12 @@ namespace WhatTheFuck.classes
                 _tcpStream.Write(headerBytes, 0, headerBytes.Length);
                 _udpClient.Send(headerBytes, headerBytes.Length);
 
-                Console.WriteLine($"Telemetry client connected to {targetIp}:{port} (TCP + UDP)");
+                Console.WriteLine($"Telemetry client connected to {_targetIp}:{_port} (TCP + UDP)");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Failed to connect telemetry client: {ex.Message}");
-                // Clean up on failure
+                Console.WriteLine($"Telemetry connection pending (no listener at {_targetIp}:{_port}): {ex.Message}");
+                // Clean up on failure - will retry next broadcast
                 try { _tcpClient?.Close(); } catch { }
                 try { _udpClient?.Close(); } catch { }
                 _tcpClient = null;
@@ -197,6 +215,12 @@ namespace WhatTheFuck.classes
         public static void broadcast_player_data()
         {
             if (!_isRunning) return;
+
+            // Try to connect/reconnect if not connected
+            if (_tcpClient == null || !_tcpClient.Connected)
+            {
+                try_connect();
+            }
 
             try
             {
@@ -516,10 +540,19 @@ namespace WhatTheFuck.classes
 
         public static bool is_running() => _isRunning;
 
+        public static bool is_connected() => _tcpClient != null && _tcpClient.Connected;
+
         public static int get_client_count()
         {
             // Returns 1 if connected to receiver, 0 otherwise
-            return (_tcpClient != null && _tcpClient.Connected) ? 1 : 0;
+            return is_connected() ? 1 : 0;
+        }
+
+        public static string get_connection_status()
+        {
+            if (!_isRunning) return "Stopped";
+            if (is_connected()) return $"Connected to {_targetIp}:{_port}";
+            return $"Streaming (no listener at {_targetIp}:{_port})";
         }
 
         /// <summary>
