@@ -110,26 +110,45 @@ namespace WhatTheFuck.objects
 
             try
             {
-                // Try reading aim angles directly from unit structure
-                // In Halo 2, player aim yaw/pitch are stored as floats at specific offsets
-                // Offset 0x22C = aim_yaw, 0x230 = aim_pitch (radians)
-                float yaw = Program.memory.ReadFloat(unit_addr + 0x22C);
-                float pitch = Program.memory.ReadFloat(unit_addr + 0x230);
+                // Try multiple known Halo 2 aim angle offsets
+                // Different builds may use different offsets
+                int[] yawOffsets = { 0x22C, 0x230, 0x264, 0x4A8, 0x4B0, 0x1F8, 0x200 };
+                int[] pitchOffsets = { 0x230, 0x234, 0x268, 0x4AC, 0x4B4, 0x1FC, 0x204 };
 
-                // Check for invalid data (NaN or infinity)
-                if (float.IsNaN(yaw) || float.IsNaN(pitch) ||
-                    float.IsInfinity(yaw) || float.IsInfinity(pitch))
+                float yaw = 0f, pitch = 0f;
+                bool foundValid = false;
+
+                // Try each offset pair until we find valid data
+                for (int i = 0; i < yawOffsets.Length && !foundValid; i++)
                 {
-                    // Fallback to forward vector method
+                    float testYaw = Program.memory.ReadFloat(unit_addr + yawOffsets[i]);
+                    float testPitch = Program.memory.ReadFloat(unit_addr + pitchOffsets[i]);
+
+                    // Check if this looks like valid angle data (radians should be roughly -PI to PI)
+                    if (!float.IsNaN(testYaw) && !float.IsNaN(testPitch) &&
+                        !float.IsInfinity(testYaw) && !float.IsInfinity(testPitch) &&
+                        Math.Abs(testYaw) <= 6.5f && Math.Abs(testPitch) <= 6.5f &&
+                        (testYaw != 0f || testPitch != 0f)) // At least one should be non-zero
+                    {
+                        yaw = testYaw;
+                        pitch = testPitch;
+                        foundValid = true;
+                    }
+                }
+
+                // Fallback to forward vector method if no valid aim angles found
+                if (!foundValid)
+                {
                     Vector3 forward = Program.memory.ReadStruct<Vector3>(unit_addr + 0x3C);
 
-                    if (float.IsNaN(forward.X) || float.IsNaN(forward.Y) || float.IsNaN(forward.Z) ||
-                        float.IsInfinity(forward.X) || float.IsInfinity(forward.Y) || float.IsInfinity(forward.Z))
-                        return (0f, 0f);
-
-                    yaw = (forward.X == 0f && forward.Y == 0f) ? 0f : (float)Math.Atan2(forward.Y, forward.X);
-                    float clampedZ = Math.Max(-1f, Math.Min(1f, forward.Z));
-                    pitch = (float)Math.Asin(clampedZ);
+                    if (!float.IsNaN(forward.X) && !float.IsNaN(forward.Y) && !float.IsNaN(forward.Z) &&
+                        !float.IsInfinity(forward.X) && !float.IsInfinity(forward.Y) && !float.IsInfinity(forward.Z) &&
+                        (forward.X != 0f || forward.Y != 0f || forward.Z != 0f))
+                    {
+                        yaw = (float)Math.Atan2(forward.Y, forward.X);
+                        float clampedZ = Math.Max(-1f, Math.Min(1f, forward.Z));
+                        pitch = (float)Math.Asin(clampedZ);
+                    }
                 }
 
                 // Final NaN check
@@ -142,6 +161,43 @@ namespace WhatTheFuck.objects
             {
                 return (0f, 0f);
             }
+        }
+
+        /// <summary>
+        /// Debug function to scan for aim angle offsets - prints all float values at common offsets
+        /// </summary>
+        public static string debug_scan_aim_offsets(uint object_datum)
+        {
+            var unit_addr = get_object_address(object_datum);
+
+            if (unit_addr == uint.MaxValue)
+                return "Invalid unit";
+
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine($"Unit addr: 0x{unit_addr:X}");
+
+            // Scan common offset ranges for floats that look like angles
+            int[] offsetsToCheck = {
+                0x1F4, 0x1F8, 0x1FC, 0x200, 0x204, 0x208,
+                0x228, 0x22C, 0x230, 0x234, 0x238,
+                0x260, 0x264, 0x268, 0x26C, 0x270,
+                0x4A4, 0x4A8, 0x4AC, 0x4B0, 0x4B4, 0x4B8
+            };
+
+            foreach (int offset in offsetsToCheck)
+            {
+                try
+                {
+                    float value = Program.memory.ReadFloat(unit_addr + offset);
+                    if (!float.IsNaN(value) && !float.IsInfinity(value) && Math.Abs(value) < 100f)
+                    {
+                        sb.AppendLine($"0x{offset:X3}: {value:F4} ({value * 57.2958f:F1} deg)");
+                    }
+                }
+                catch { }
+            }
+
+            return sb.ToString();
         }
 
         /// <summary>

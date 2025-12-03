@@ -592,6 +592,22 @@ namespace WhatTheFuck.classes
                 }
 
                 sb.AppendLine("=====================================");
+
+                // Add debug scan for first player's aim offsets
+                if (playerCount > 0)
+                {
+                    try
+                    {
+                        var player = game_state_player.get(0);
+                        if (player.unit_index != uint.MaxValue)
+                        {
+                            sb.AppendLine("\n=== AIM OFFSET SCAN (Player 0) ===");
+                            sb.AppendLine(game_state_object.debug_scan_aim_offsets(player.unit_index));
+                        }
+                    }
+                    catch { }
+                }
+
                 return sb.ToString();
             }
             catch (Exception ex)
