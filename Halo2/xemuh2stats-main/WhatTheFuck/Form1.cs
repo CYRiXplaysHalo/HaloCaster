@@ -302,10 +302,16 @@ namespace xemuh2stats
                     dump_lock = false;
                 }
 
-                // Update spectator mode client count
+                // Update spectator mode client count and telemetry display
                 if (player_data_streamer.is_running())
                 {
                     spectator_clients_label.Text = $"Connected Clients: {player_data_streamer.get_client_count()}";
+
+                    // Update telemetry display if spectator tab is active
+                    if (main_tab_control.SelectedTab == spectator_tab_page)
+                    {
+                        update_telemetry_display();
+                    }
                 }
 
                 switch (main_tab_control.SelectedTab.Text)
@@ -425,6 +431,58 @@ namespace xemuh2stats
             //game_events_text_box.SelectionStart = game_events_text_box.Text.Length;
             // scroll it automatically
             //game_events_text_box.ScrollToCaret();
+        }
+
+        /// <summary>
+        /// Update the telemetry display in the spectator tab.
+        /// Preserves scroll position - does NOT auto-scroll when user is reading.
+        /// </summary>
+        private void update_telemetry_display()
+        {
+            try
+            {
+                // Get current scroll position before updating
+                int selectionStart = spectator_telemetry_text_box.SelectionStart;
+                int selectionLength = spectator_telemetry_text_box.SelectionLength;
+
+                // Check if user is at the bottom (auto-scroll should happen)
+                // GetFirstCharIndexFromLine returns -1 for lines past the end
+                int firstVisibleChar = spectator_telemetry_text_box.GetCharIndexFromPosition(new System.Drawing.Point(0, 0));
+                int lastVisibleChar = spectator_telemetry_text_box.GetCharIndexFromPosition(
+                    new System.Drawing.Point(0, spectator_telemetry_text_box.ClientSize.Height - 1));
+                bool wasAtBottom = lastVisibleChar >= spectator_telemetry_text_box.TextLength - 1 ||
+                                   spectator_telemetry_text_box.TextLength == 0;
+
+                // Get new telemetry snapshot
+                string newText = player_data_streamer.get_telemetry_snapshot();
+
+                // Update the text
+                spectator_telemetry_text_box.Text = newText;
+
+                // Restore scroll position or scroll to bottom
+                if (wasAtBottom)
+                {
+                    // User was at bottom, scroll to end
+                    spectator_telemetry_text_box.SelectionStart = spectator_telemetry_text_box.TextLength;
+                    spectator_telemetry_text_box.ScrollToCaret();
+                }
+                else
+                {
+                    // User was reading, preserve position
+                    // Clamp selection to valid range
+                    if (selectionStart <= spectator_telemetry_text_box.TextLength)
+                    {
+                        spectator_telemetry_text_box.SelectionStart = selectionStart;
+                        spectator_telemetry_text_box.SelectionLength = Math.Min(selectionLength,
+                            spectator_telemetry_text_box.TextLength - selectionStart);
+                        spectator_telemetry_text_box.ScrollToCaret();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error updating telemetry display: {ex.Message}");
+            }
         }
 
         private void render_weapon_stat_tab()

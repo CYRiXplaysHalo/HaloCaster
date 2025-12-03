@@ -127,6 +127,7 @@
             this.spectator_start_button = new System.Windows.Forms.Button();
             this.spectator_status_label = new System.Windows.Forms.Label();
             this.spectator_clients_label = new System.Windows.Forms.Label();
+            this.spectator_telemetry_text_box = new System.Windows.Forms.TextBox();
             this.main_tab_control.SuspendLayout();
             this.setup_tab_page.SuspendLayout();
             this.settings_group_box.SuspendLayout();
@@ -1004,6 +1005,7 @@
             //
             // spectator_tab_page
             //
+            this.spectator_tab_page.Controls.Add(this.spectator_telemetry_text_box);
             this.spectator_tab_page.Controls.Add(this.spectator_settings_group_box);
             this.spectator_tab_page.Controls.Add(this.spectator_status_label);
             this.spectator_tab_page.Controls.Add(this.spectator_clients_label);
@@ -1090,6 +1092,21 @@
             this.spectator_clients_label.Size = new System.Drawing.Size(107, 13);
             this.spectator_clients_label.TabIndex = 2;
             this.spectator_clients_label.Text = "Connected Clients: 0";
+            //
+            // spectator_telemetry_text_box
+            //
+            this.spectator_telemetry_text_box.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.spectator_telemetry_text_box.Font = new System.Drawing.Font("Consolas", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.spectator_telemetry_text_box.Location = new System.Drawing.Point(6, 165);
+            this.spectator_telemetry_text_box.Multiline = true;
+            this.spectator_telemetry_text_box.Name = "spectator_telemetry_text_box";
+            this.spectator_telemetry_text_box.ReadOnly = true;
+            this.spectator_telemetry_text_box.ScrollBars = System.Windows.Forms.ScrollBars.Both;
+            this.spectator_telemetry_text_box.Size = new System.Drawing.Size(756, 453);
+            this.spectator_telemetry_text_box.TabIndex = 3;
+            this.spectator_telemetry_text_box.WordWrap = false;
             //
             // Form1
             // 
@@ -1249,6 +1266,7 @@
         private System.Windows.Forms.Button spectator_start_button;
         private System.Windows.Forms.Label spectator_status_label;
         private System.Windows.Forms.Label spectator_clients_label;
+        private System.Windows.Forms.TextBox spectator_telemetry_text_box;
     }
 }
 
