@@ -176,33 +176,27 @@ namespace WhatTheFuck.objects
             StringBuilder sb = new StringBuilder();
             sb.AppendLine($"Unit addr: 0x{unit_addr:X}");
 
-            // Scan a wider range of offsets - look for floats that could be angles
-            // Focusing on areas around 0x270 and other common unit structure locations
-            int[] offsetsToCheck = {
-                // Object header area
-                0x30, 0x34, 0x38,  // Position
-                0x3C, 0x40, 0x44,  // Forward vector
-                0x48, 0x4C, 0x50,  // Up vector
-                // Unit control/aim area
-                0x1F4, 0x1F8, 0x1FC, 0x200, 0x204, 0x208, 0x20C, 0x210,
-                0x228, 0x22C, 0x230, 0x234, 0x238, 0x23C, 0x240,
-                0x260, 0x264, 0x268, 0x26C, 0x270, 0x274, 0x278, 0x27C, 0x280,
-                0x284, 0x288, 0x28C, 0x290, 0x294, 0x298, 0x29C, 0x2A0,
-                // Animation/state area
-                0x4A0, 0x4A4, 0x4A8, 0x4AC, 0x4B0, 0x4B4, 0x4B8, 0x4BC, 0x4C0
-            };
+            // Scan for unit vectors (look direction) - values between -1 and 1
+            // Also scan higher offsets where aim data might be
+            sb.AppendLine("--- UNIT VECTORS (look for changes when rotating) ---");
 
-            foreach (int offset in offsetsToCheck)
+            // Scan continuously from 0x00 to 0x600 looking for potential unit vectors
+            for (int offset = 0x3C; offset <= 0x600; offset += 4)
             {
                 try
                 {
                     float value = Program.memory.ReadFloat(unit_addr + offset);
-                    // Show all valid floats, not just small ones
                     if (!float.IsNaN(value) && !float.IsInfinity(value))
                     {
-                        // Mark values that look like angles (between -2PI and 2PI)
-                        string marker = (Math.Abs(value) <= 6.5f && value != 0f) ? " <-- angle?" : "";
-                        sb.AppendLine($"0x{offset:X3}: {value:F4} ({value * 57.2958f:F1} deg){marker}");
+                        // Look for unit vector components (-1 to 1) or angles (-PI to PI)
+                        bool isUnitVector = Math.Abs(value) <= 1.0f && value != 0f;
+                        bool isAngle = Math.Abs(value) <= 6.5f && Math.Abs(value) > 1.0f;
+
+                        if (isUnitVector || isAngle)
+                        {
+                            string type = isUnitVector ? "vec" : "ang";
+                            sb.AppendLine($"0x{offset:X3}: {value:F4} [{type}]");
+                        }
                     }
                 }
                 catch { }
