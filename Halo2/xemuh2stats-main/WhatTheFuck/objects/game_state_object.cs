@@ -107,16 +107,35 @@ namespace WhatTheFuck.objects
             if (unit_addr == uint.MaxValue)
                 return (0f, 0f);
 
-            // Forward vector is at offset 0x3C (right after position at 0x30)
-            Vector3 forward = Program.memory.ReadStruct<Vector3>(unit_addr + 0x3C);
+            try
+            {
+                // Forward vector is at offset 0x3C (right after position at 0x30)
+                Vector3 forward = Program.memory.ReadStruct<Vector3>(unit_addr + 0x3C);
 
-            // Calculate yaw (left/right) from X and Y components
-            float yaw = (float)Math.Atan2(forward.Y, forward.X);
+                // Check for invalid data (NaN or infinity)
+                if (float.IsNaN(forward.X) || float.IsNaN(forward.Y) || float.IsNaN(forward.Z) ||
+                    float.IsInfinity(forward.X) || float.IsInfinity(forward.Y) || float.IsInfinity(forward.Z))
+                    return (0f, 0f);
 
-            // Calculate pitch (up/down) from Z component
-            float pitch = (float)Math.Asin(forward.Z);
+                // Calculate yaw (left/right) from X and Y components
+                // Handle the case where both X and Y are zero (would return NaN)
+                float yaw = (forward.X == 0f && forward.Y == 0f) ? 0f : (float)Math.Atan2(forward.Y, forward.X);
 
-            return (yaw, pitch);
+                // Calculate pitch (up/down) from Z component
+                // Clamp Z to [-1, 1] to avoid NaN from Asin (can happen due to floating point precision)
+                float clampedZ = Math.Max(-1f, Math.Min(1f, forward.Z));
+                float pitch = (float)Math.Asin(clampedZ);
+
+                // Final NaN check
+                if (float.IsNaN(yaw)) yaw = 0f;
+                if (float.IsNaN(pitch)) pitch = 0f;
+
+                return (yaw, pitch);
+            }
+            catch
+            {
+                return (0f, 0f);
+            }
         }
 
         /// <summary>
