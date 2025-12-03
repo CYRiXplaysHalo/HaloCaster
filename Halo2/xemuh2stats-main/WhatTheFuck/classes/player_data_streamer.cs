@@ -65,7 +65,7 @@ namespace WhatTheFuck.classes
         /// CSV Header with all spectator data fields
         /// </summary>
         private static readonly string CSV_HEADER =
-            "Timestamp,PlayerName,Team,XboxId,MachineId," +
+            "Timestamp,MapName,GameType,PlayerName,Team,XboxId,MachineId," +
             "EmblemFg,EmblemBg,ColorPrimary,ColorSecondary,ColorTertiary,ColorQuaternary," +
             "PosX,PosY,PosZ,VelX,VelY,VelZ,Speed," +
             "Yaw,Pitch,YawDeg,PitchDeg," +
@@ -204,7 +204,7 @@ namespace WhatTheFuck.classes
         public static string get_csv_path() => _csvFilePath;
 
         /// <summary>
-        /// Broadcast full spectator data for all players via UDP
+        /// Broadcast full spectator data for all players via TCP
         /// </summary>
         public static void broadcast_player_data()
         {
@@ -215,13 +215,24 @@ namespace WhatTheFuck.classes
                 int playerCount = Program.memory.ReadInt(Program.game_state_resolver["game_state_players"].address + 0x3C);
                 string timestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
 
+                // Get map and game type info
+                string mapName = "";
+                string gameType = "";
+                try
+                {
+                    var variant = Program.variant_details_cache;
+                    mapName = variant.map_name ?? "";
+                    gameType = variant.game_type_name ?? "";
+                }
+                catch { }
+
                 StringBuilder dataBuilder = new StringBuilder();
 
                 for (int i = 0; i < playerCount; i++)
                 {
                     try
                     {
-                        string line = BuildPlayerDataLine(i, timestamp);
+                        string line = BuildPlayerDataLine(i, timestamp, mapName, gameType);
                         if (!string.IsNullOrEmpty(line))
                             dataBuilder.AppendLine(line);
                     }
@@ -281,7 +292,7 @@ namespace WhatTheFuck.classes
             catch { }
         }
 
-        private static string BuildPlayerDataLine(int playerIndex, string timestamp)
+        private static string BuildPlayerDataLine(int playerIndex, string timestamp, string mapName, string gameType)
         {
             var gameStatePlayer = game_state_player.get(playerIndex);
             string playerName = game_state_player.name(playerIndex);
@@ -362,17 +373,17 @@ namespace WhatTheFuck.classes
 
             // Build CSV line
             return string.Format(
-                "{0},{1},{2},{3},{4}," +      // Timestamp, Name, Team, XboxId, MachineId
-                "{5},{6},{7},{8},{9},{10}," + // Emblem and colors
-                "{11:F4},{12:F4},{13:F4},{14:F4},{15:F4},{16:F4},{17:F4}," + // Position, Velocity, Speed
-                "{18:F4},{19:F4},{20:F2},{21:F2}," + // Yaw, Pitch (rad and deg)
-                "{22:F3},{23:F3}," +          // Health, Shield
-                "{24},{25}," +                // IsDead, RespawnTimer
-                "{26},{27:F3},{28},{29}," +   // Crouch, CrouchBlend, Airborne, AirborneTicks
-                "{30},{31},{32},{33}," +      // WeaponSlot, Weapon, Frags, Plasmas
-                "{34},{35},{36}," +           // Kills, Deaths, Assists
-                "{37}",                        // Event
-                timestamp, Escape(playerName), team, xboxId, machineId,
+                "{0},{1},{2},{3},{4},{5},{6}," +      // Timestamp, Map, GameType, Name, Team, XboxId, MachineId
+                "{7},{8},{9},{10},{11},{12}," +       // Emblem and colors
+                "{13:F4},{14:F4},{15:F4},{16:F4},{17:F4},{18:F4},{19:F4}," + // Position, Velocity, Speed
+                "{20:F4},{21:F4},{22:F2},{23:F2}," +  // Yaw, Pitch (rad and deg)
+                "{24:F3},{25:F3}," +                  // Health, Shield
+                "{26},{27}," +                        // IsDead, RespawnTimer
+                "{28},{29:F3},{30},{31}," +           // Crouch, CrouchBlend, Airborne, AirborneTicks
+                "{32},{33},{34},{35}," +              // WeaponSlot, Weapon, Frags, Plasmas
+                "{36},{37},{38}," +                   // Kills, Deaths, Assists
+                "{39}",                               // Event
+                timestamp, Escape(mapName), Escape(gameType), Escape(playerName), team, xboxId, machineId,
                 emblemFg, emblemBg, primaryColor, secondaryColor, tertiaryColor, quaternaryColor,
                 position.X, position.Y, position.Z,
                 actionStates.velocity.X, actionStates.velocity.Y, actionStates.velocity.Z, speed,
