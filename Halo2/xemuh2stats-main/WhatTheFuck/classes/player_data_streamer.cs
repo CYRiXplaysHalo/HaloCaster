@@ -74,7 +74,7 @@ namespace WhatTheFuck.classes
         /// </summary>
         private static readonly string CSV_HEADER =
             "Timestamp,MapName,GameType,PlayerName,Team,XboxId,MachineId," +
-            "EmblemURL," +
+            "EmblemCode," +
             "PosX,PosY,PosZ,VelX,VelY,VelZ,Speed," +
             "Yaw,Pitch,YawDeg,PitchDeg," +
             "Health,Shield," +
@@ -343,7 +343,7 @@ namespace WhatTheFuck.classes
             var realTimePlayer = real_time_player_stats.get(playerIndex);
             int team = (int)realTimePlayer.player.team_index;
 
-            // Build emblem URL using same format as xls_generator
+            // Build emblem code using same format as URL params (P-S-EP-ES-EF-EB-ET)
             var profile = realTimePlayer.player.profile_traits.profile;
             int primaryColor = (int)profile.primary_color;
             int secondaryColor = (int)profile.secondary_color;
@@ -351,7 +351,7 @@ namespace WhatTheFuck.classes
             int quaternaryColor = (int)profile.quaternary_color;
             int emblemForeground = (int)profile.emblem_info.foreground_emblem;
             int emblemBackground = (int)profile.emblem_info.background_emblem;
-            string emblemUrl = $"https://carnagereport.com/emblem.html?P={primaryColor}&S={secondaryColor}&EP={tertiaryColor}&ES={quaternaryColor}&EF={emblemForeground}&EB={emblemBackground}&ET=0";
+            string emblemCode = $"P{primaryColor}-S{secondaryColor}-EP{tertiaryColor}-ES{quaternaryColor}-EF{emblemForeground}-EB{emblemBackground}-ET0";
 
             // Get alive/dead state
             bool isDead = gameStatePlayer.respawn_time != 0;
@@ -448,7 +448,7 @@ namespace WhatTheFuck.classes
                 "{31},{32},{33}," +                   // Kills, Deaths, Assists
                 "{34}",                               // Event
                 timestamp, Escape(mapName), Escape(gameType), Escape(playerName), team, xboxId, machineId,
-                Escape(emblemUrl),
+                emblemCode,
                 position.X, position.Y, position.Z,
                 actionStates.velocity.X, actionStates.velocity.Y, actionStates.velocity.Z, speed,
                 yaw, pitch, yawDeg, pitchDeg,
