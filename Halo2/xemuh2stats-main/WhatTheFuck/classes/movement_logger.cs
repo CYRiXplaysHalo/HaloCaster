@@ -49,8 +49,6 @@ namespace WhatTheFuck.classes
     public class PlayerMovementData
     {
         public string PlayerName { get; set; }
-        public string XboxIdentifier { get; set; }
-        public string MachineIdentifier { get; set; }
         public int PlayerIndex { get; set; }
         public string Team { get; set; }
 
@@ -66,13 +64,11 @@ namespace WhatTheFuck.classes
 
         public List<MovementRecord> MovementRecords { get; set; }
 
-        public PlayerMovementData(int playerIndex, string playerName, string xboxId, string machineId, string team,
+        public PlayerMovementData(int playerIndex, string playerName, string team,
             int emblemFg, int emblemBg, int primaryColor, int secondaryColor, int tertiaryColor, int quaternaryColor)
         {
             PlayerIndex = playerIndex;
             PlayerName = playerName;
-            XboxIdentifier = xboxId;
-            MachineIdentifier = machineId;
             Team = team;
             EmblemForeground = emblemFg;
             EmblemBackground = emblemBg;
@@ -135,17 +131,6 @@ namespace WhatTheFuck.classes
                 if (string.IsNullOrWhiteSpace(playerName))
                     return;
 
-                string xboxId = gameStatePlayer.identifier.ToString("X16");
-
-                string machineId;
-                unsafe
-                {
-                    byte[] machineIdBytes = new byte[6];
-                    for (int j = 0; j < 6; j++)
-                        machineIdBytes[j] = gameStatePlayer.machine_identifier[j];
-                    machineId = BitConverter.ToString(machineIdBytes).Replace("-", "");
-                }
-
                 var realTimePlayer = real_time_player_stats.get(playerIndex);
                 string team = realTimePlayer.player.team_index.ToString();
 
@@ -160,7 +145,7 @@ namespace WhatTheFuck.classes
                 int quaternaryColor = (int)realTimePlayer.player.profile_traits.profile.quaternary_color;
 
                 _playerMovements[playerIndex] = new PlayerMovementData(
-                    playerIndex, playerName, xboxId, machineId, team,
+                    playerIndex, playerName, team,
                     emblemFg, emblemBg, primaryColor, secondaryColor, tertiaryColor, quaternaryColor);
             }
             catch
@@ -278,8 +263,9 @@ namespace WhatTheFuck.classes
 
             using (StreamWriter writer = new StreamWriter(filePath, false, Encoding.UTF8))
             {
-                // Write header for player movements (includes identity, emblem, colors, position, look direction, and actions)
-                writer.WriteLine("PlayerName,XboxIdentifier,MachineIdentifier,Team," +
+                // Write header for player movements (emblem, colors, position, look direction, and actions)
+                // Note: Xbox/Machine identifiers removed for privacy
+                writer.WriteLine("PlayerName,Team," +
                     "EmblemForeground,EmblemBackground,PrimaryColor,SecondaryColor,TertiaryColor,QuaternaryColor," +
                     "Timestamp,GameTimeMs,X,Y,Z,FacingYaw,FacingPitch," +
                     "IsCrouching,IsAirborne,CurrentWeapon");
@@ -293,8 +279,6 @@ namespace WhatTheFuck.classes
                     {
                         writer.WriteLine(
                             $"{EscapeCsvField(playerData.PlayerName)}," +
-                            $"{playerData.XboxIdentifier}," +
-                            $"{playerData.MachineIdentifier}," +
                             $"{playerData.Team}," +
                             $"{playerData.EmblemForeground}," +
                             $"{playerData.EmblemBackground}," +

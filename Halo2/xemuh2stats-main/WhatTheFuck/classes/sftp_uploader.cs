@@ -18,6 +18,7 @@ namespace xemuh2stats.classes
         private const string KEY_PASSWORD = "password";
         private const string KEY_PUBLIC_PATH = "public_path";
         private const string KEY_PRIVATE_PATH = "private_path";
+        private const string KEY_THEATER_PATH = "theater_path";
         private const string KEY_WEBHOOK_URL = "webhook_url";
         private const string KEY_SNAPSHOT = "snapshot";
         private const string KEY_OVERLAY_HOST = "overlay_host";
@@ -68,6 +69,7 @@ namespace xemuh2stats.classes
                 config.set(KEY_PASSWORD, "");
                 config.set(KEY_PUBLIC_PATH, "/home/carnagereport/stats/public");
                 config.set(KEY_PRIVATE_PATH, "/home/carnagereport/stats/private");
+                config.set(KEY_THEATER_PATH, "/home/carnagereport/stats/theater");
                 config.set(KEY_WEBHOOK_URL, "http://104.207.143.249:8080/webhook/game");
                 config.set(KEY_SNAPSHOT, "");
                 config.set(KEY_OVERLAY_HOST, _currentPublicIp);
@@ -240,6 +242,68 @@ namespace xemuh2stats.classes
                 catch (Exception ex)
                 {
                     Console.WriteLine($"SFTP upload error: {ex.Message}");
+                }
+            });
+        }
+
+        /// <summary>
+        /// Upload theater (movement) file to the theater directory on the server
+        /// </summary>
+        public static void upload_theater(string theaterFilePath)
+        {
+            if (!is_enabled())
+            {
+                Console.WriteLine("SFTP upload is disabled");
+                return;
+            }
+
+            var config = _configs[CONFIG_NAME];
+            if (config == null)
+            {
+                Console.WriteLine("SFTP configuration not found");
+                return;
+            }
+
+            string host = config.get(KEY_HOST, "");
+            int port = int.Parse(config.get(KEY_PORT, "22"));
+            string username = config.get(KEY_USERNAME, "");
+            string password = config.get(KEY_PASSWORD, "");
+            string theaterPath = config.get(KEY_THEATER_PATH, "/home/carnagereport/stats/theater");
+
+            if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(username))
+            {
+                Console.WriteLine("SFTP host or username not configured");
+                return;
+            }
+
+            // Run upload in background to not block UI
+            Task.Run(() =>
+            {
+                try
+                {
+                    using (var client = new SftpClient(host, port, username, password))
+                    {
+                        client.Connect();
+                        Console.WriteLine($"SFTP connected to {host} for theater upload");
+
+                        // Upload theater file to theater directory
+                        if (!string.IsNullOrEmpty(theaterFilePath) && File.Exists(theaterFilePath))
+                        {
+                            string remoteTheaterPath = $"{theaterPath}/{Path.GetFileName(theaterFilePath)}";
+                            using (var fileStream = File.OpenRead(theaterFilePath))
+                            {
+                                client.UploadFile(fileStream, remoteTheaterPath, true);
+                                Console.WriteLine($"Uploaded theater to: {remoteTheaterPath}");
+                            }
+                        }
+
+                        client.Disconnect();
+                        Console.WriteLine("Theater SFTP upload complete");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Theater SFTP upload error: {ex.Message}");
                 }
             });
         }

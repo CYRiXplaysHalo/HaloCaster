@@ -281,6 +281,9 @@ namespace xemuh2stats
                         // Upload stats via SFTP
                         sftp_uploader.upload_stats(statsFilePath, identityFilePath);
 
+                        // Upload theater file via SFTP
+                        sftp_uploader.upload_theater(theaterFilePath);
+
                         // Send webhook notification after stats are exported
                         string[] playerNames = real_time_cache.Select(p => p.GetPlayerName()).ToArray();
                         webhook_sender.NotifyStatsExported(
