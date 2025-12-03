@@ -367,7 +367,7 @@ namespace WhatTheFuck.classes
             {
                 (yaw, pitch) = game_state_object.get_object_facing_angles(gameStatePlayer.unit_index);
 
-                // Filter head bob - if yaw/pitch are 0, use previous valid values
+                // Filter head bob and erratic values
                 if (_previousStates.TryGetValue(xboxId, out PlayerState prevState))
                 {
                     // If current value is 0 but we have a previous valid value, use that
@@ -375,6 +375,16 @@ namespace WhatTheFuck.classes
                         yaw = prevState.LastValidYaw;
                     if (pitch == 0f && prevState.LastValidPitch != 0f)
                         pitch = prevState.LastValidPitch;
+
+                    // Filter sudden large pitch changes (> 60 degrees / ~1.05 radians)
+                    // This prevents erratic jumps to looking straight down/up
+                    const float maxPitchChange = 1.05f;
+                    if (prevState.LastValidPitch != 0f)
+                    {
+                        float pitchDelta = Math.Abs(pitch - prevState.LastValidPitch);
+                        if (pitchDelta > maxPitchChange)
+                            pitch = prevState.LastValidPitch;
+                    }
 
                     // Update stored values if current is valid (non-zero)
                     if (yaw != 0f)
