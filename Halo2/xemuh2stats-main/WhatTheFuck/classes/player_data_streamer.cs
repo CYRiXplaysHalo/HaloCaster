@@ -513,9 +513,69 @@ namespace WhatTheFuck.classes
             }
         }
 
+        // Halo 2 special character code translations (Private Use Area Unicode)
+        private static readonly Dictionary<char, string> _specialCharMap = new Dictionary<char, string>
+        {
+            // Keyboard/Emoticons
+            {'\uE000', ";)"}, {'\uE002', ":|"}, {'\uE001', ":D"}, {'\uE004', ":P"},
+            {'\u2605', "[Star]"}, {'\u2691', "[Flag]"}, {'\u2713', "[Check]"}, {'\u2717', "[X]"},
+            // Misc
+            {'\uE005', "[Camera]"}, {'\uE006', "[Guest]"}, {'\uE007', "[DLC]"}, {'\uE008', "[Lock]"},
+            // In-game Medals
+            {'\uE033', "[KillingSpree]"}, {'\uE034', "[RunningRiot]"}, {'\uE035', "[Rampage]"},
+            {'\uE036', "[Beserker]"}, {'\uE037', "[Overkill]"}, {'\uE038', "[DoubleKill]"},
+            {'\uE039', "[TripleKill]"}, {'\uE040', "[Killtacular]"}, {'\uE041', "[KillFrenzy]"},
+            {'\uE042', "[Killtrocity]"}, {'\uE043', "[Killamanjaro]"}, {'\uE044', "[SniperKill]"},
+            {'\uE045', "[Roadkill]"}, {'\uE046', "[Bonecracker]"}, {'\uE047', "[Assassin]"},
+            {'\uE048', "[StickIt]"}, {'\uE049', "[FlagCarrierKill]"}, {'\uE050', "[OddballKill]"},
+            {'\uE051', "[BombCarrierKill]"}, {'\uE053', "[Carjacking]"}, {'\uE054', "[FlagTaken]"},
+            {'\uE055', "[BombTaken]"}, {'\uE056', "[FlagCaptured]"}, {'\uE057', "[BombPlanted]"},
+            {'\uE058', "[FlagReturned]"}, {'\uE059', "[BombReturned]"}, {'\uE060', "[?]"},
+            // Buttons
+            {'\uE100', "[A]"}, {'\uE101', "[B]"}, {'\uE102', "[X]"}, {'\uE103', "[Y]"},
+            {'\uE104', "[Black]"}, {'\uE105', "[White]"}, {'\uE10C', "[Start]"}, {'\uE10D', "[Back]"},
+            {'\uE106', "[LT]"}, {'\uE107', "[RT]"}, {'\uE108', "[Up]"}, {'\uE109', "[Down]"},
+            {'\uE10A', "[Left]"}, {'\uE10B', "[Right]"}, {'\uE12D', "[LS]"}, {'\uE130', "[RS]"},
+            // Weapons
+            {'\uE116', "[Flag]"}, {'\uE113', "[Bomb]"}, {'\uE11C', "[Oddball]"},
+            {'\uE11A', "[Magnum]"}, {'\uE122', "[SMG]"}, {'\uE112', "[BR]"}, {'\uE121', "[Shotgun]"},
+            {'\uE123', "[Sniper]"}, {'\uE120', "[Rockets]"}, {'\uE11D', "[PlasmaPistol]"},
+            {'\uE11E', "[PlasmaRifle]"}, {'\uE11B', "[Needler]"}, {'\uE115', "[Carbine]"},
+            {'\uE114', "[BruteShot]"}, {'\uE11F', "[Sword]"}, {'\uE124', "[BeamRifle]"},
+            {'\uE117', "[FuelRod]"}, {'\uE126', "[Sentinel]"},
+            // Colors
+            {'\uE010', "[White]"}, {'\uE011', "[Steel]"}, {'\uE012', "[Red]"}, {'\uE013', "[Orange]"},
+            {'\uE014', "[Gold]"}, {'\uE015', "[Olive]"}, {'\uE016', "[Green]"}, {'\uE017', "[Sage]"},
+            {'\uE018', "[Cyan]"}, {'\uE027', "[Teal]"}, {'\uE019', "[Cobalt]"}, {'\uE01F', "[Blue]"},
+            {'\uE020', "[Violet]"}, {'\uE022', "[Purple]"}, {'\uE023', "[Pink]"}, {'\uE024', "[Crimson]"},
+            {'\uE025', "[Brown]"}, {'\uE026', "[Tan]"}
+        };
+
+        /// <summary>
+        /// Translates Halo 2 special character codes to readable text
+        /// </summary>
+        private static string TranslateSpecialChars(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return input;
+
+            var result = new StringBuilder(input.Length);
+            foreach (char c in input)
+            {
+                if (_specialCharMap.TryGetValue(c, out string replacement))
+                    result.Append(replacement);
+                else if (c >= '\uE000' && c <= '\uE4FF')
+                    result.Append($"[0x{((int)c):X4}]"); // Unknown special char - show hex
+                else
+                    result.Append(c);
+            }
+            return result.ToString();
+        }
+
         private static string Escape(string field)
         {
             if (string.IsNullOrEmpty(field)) return "";
+            // Translate special Halo 2 characters first
+            field = TranslateSpecialChars(field);
             if (field.Contains(",") || field.Contains("\"") || field.Contains("\n") || field.Contains("\r"))
                 return "\"" + field.Replace("\"", "\"\"") + "\"";
             return field;
