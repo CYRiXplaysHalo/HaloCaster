@@ -99,7 +99,7 @@ namespace WhatTheFuck.objects
 
         /// <summary>
         /// Get both yaw and pitch angles at once (more efficient than calling both separately)
-        /// Reads player aim direction from forward and up vectors
+        /// Reads player aim direction from discovered offsets
         /// </summary>
         public static (float yaw, float pitch) get_object_facing_angles(uint object_datum)
         {
@@ -110,39 +110,23 @@ namespace WhatTheFuck.objects
 
             try
             {
-                // Read forward vector (0x3C, 0x40, 0x44) - for yaw (horizontal rotation)
-                Vector3 forward = Program.memory.ReadStruct<Vector3>(unit_addr + 0x3C);
+                // Aim direction offsets discovered through testing:
+                // 0x154 = Yaw (left/right look direction)
+                // 0x64 = Pitch (up/down look, 0=level, 1.0=up, -1.0=down)
+                float yaw = Program.memory.ReadFloat(unit_addr + 0x154);
+                float pitch = Program.memory.ReadFloat(unit_addr + 0x64);
 
-                // Read up vector (0x48, 0x4C, 0x50) - for pitch (vertical rotation)
-                Vector3 up = Program.memory.ReadStruct<Vector3>(unit_addr + 0x48);
+                // Validate values
+                if (float.IsNaN(yaw) || float.IsInfinity(yaw))
+                    yaw = 0f;
+                if (float.IsNaN(pitch) || float.IsInfinity(pitch))
+                    pitch = 0f;
 
-                // Validate vectors
-                if (float.IsNaN(forward.X) || float.IsNaN(forward.Y) || float.IsNaN(forward.Z) ||
-                    float.IsInfinity(forward.X) || float.IsInfinity(forward.Y) || float.IsInfinity(forward.Z))
-                    return (0f, 0f);
+                // Pitch is already in the right range (-1 to 1), convert to radians
+                // asin of pitch gives us the angle in radians
+                float pitchRadians = (float)Math.Asin(Math.Max(-1f, Math.Min(1f, pitch)));
 
-                // Calculate yaw from forward vector (angle in XY plane)
-                float yaw = 0f;
-                if (forward.X != 0f || forward.Y != 0f)
-                {
-                    yaw = (float)Math.Atan2(forward.Y, forward.X);
-                }
-
-                // Calculate pitch from forward vector Z component (looking up/down)
-                // Forward.Z indicates how much the player is looking up (+) or down (-)
-                float pitch = 0f;
-                float forwardLength = (float)Math.Sqrt(forward.X * forward.X + forward.Y * forward.Y + forward.Z * forward.Z);
-                if (forwardLength > 0.01f)
-                {
-                    float clampedZ = Math.Max(-1f, Math.Min(1f, forward.Z / forwardLength));
-                    pitch = (float)Math.Asin(clampedZ);
-                }
-
-                // Final NaN check
-                if (float.IsNaN(yaw)) yaw = 0f;
-                if (float.IsNaN(pitch)) pitch = 0f;
-
-                return (yaw, pitch);
+                return (yaw, pitchRadians);
             }
             catch
             {
