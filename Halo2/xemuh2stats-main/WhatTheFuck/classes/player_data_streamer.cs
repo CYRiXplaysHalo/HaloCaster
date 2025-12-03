@@ -49,6 +49,9 @@ namespace WhatTheFuck.classes
             public byte WeaponSlot;
             public int Kills;
             public int Deaths;
+            // Aim tracking - keep last valid values to filter head bob
+            public float LastValidYaw;
+            public float LastValidPitch;
             // Medal tracking
             public ushort DoubleKill;
             public ushort TripleKill;
@@ -357,11 +360,27 @@ namespace WhatTheFuck.classes
             // Get position (may be zero if dead, but still output the row)
             Vector3 position = isDead ? Vector3.Zero : game_state_object.get_object_position(gameStatePlayer.unit_index);
 
-            // Get facing angles
+            // Get facing angles with head bob filtering
             float yaw = 0, pitch = 0;
             if (!isDead)
             {
                 (yaw, pitch) = game_state_object.get_object_facing_angles(gameStatePlayer.unit_index);
+
+                // Filter head bob - if yaw/pitch are 0, use previous valid values
+                if (_previousStates.TryGetValue(xboxId, out PlayerState prevState))
+                {
+                    // If current value is 0 but we have a previous valid value, use that
+                    if (yaw == 0f && prevState.LastValidYaw != 0f)
+                        yaw = prevState.LastValidYaw;
+                    if (pitch == 0f && prevState.LastValidPitch != 0f)
+                        pitch = prevState.LastValidPitch;
+
+                    // Update stored values if current is valid (non-zero)
+                    if (yaw != 0f)
+                        prevState.LastValidYaw = yaw;
+                    if (pitch != 0f)
+                        prevState.LastValidPitch = pitch;
+                }
             }
             float yawDeg = yaw * (180f / (float)Math.PI);
             float pitchDeg = pitch * (180f / (float)Math.PI);
