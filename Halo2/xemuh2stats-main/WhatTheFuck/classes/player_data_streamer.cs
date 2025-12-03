@@ -26,7 +26,6 @@ namespace WhatTheFuck.classes
         // CSV file output
         private static StreamWriter _csvWriter;
         private static string _csvFilePath;
-        private static bool _csvHeaderWritten = false;
 
         // Configurable settings
         private static string _targetIp = "127.0.0.1";
@@ -157,7 +156,6 @@ namespace WhatTheFuck.classes
                 _csvWriter = new StreamWriter(_csvFilePath, false, Encoding.UTF8);
                 _csvWriter.WriteLine(CSV_HEADER);
                 _csvWriter.Flush();
-                _csvHeaderWritten = true;
                 _previousStates.Clear();
 
                 Console.WriteLine($"Started spectator CSV logging to: {_csvFilePath}");
@@ -176,7 +174,6 @@ namespace WhatTheFuck.classes
                 _csvWriter?.Close();
                 _csvWriter?.Dispose();
                 _csvWriter = null;
-                _csvHeaderWritten = false;
 
                 if (!string.IsNullOrEmpty(_csvFilePath))
                 {
@@ -506,10 +503,8 @@ namespace WhatTheFuck.classes
 
         public static int get_client_count()
         {
-            lock (_clientLock)
-            {
-                return _connectedClients.Count;
-            }
+            // Returns 1 if connected to receiver, 0 otherwise
+            return (_tcpClient != null && _tcpClient.Connected) ? 1 : 0;
         }
 
         // Halo 2 special character code translations (Private Use Area Unicode)
