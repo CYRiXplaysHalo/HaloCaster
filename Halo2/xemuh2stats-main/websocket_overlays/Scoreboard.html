@@ -459,6 +459,7 @@
             }
 
             function handleTeamScoreboard(response) {
+                console.log('Received team scoreboard:', response);
                 const teamIndex = parseInt(response.team_index);
 
                 if (teamIndex === 0) {
@@ -491,6 +492,10 @@
                 const validBluePlayers = blueTeamData?.players?.filter(p =>
                     p.name && p.name !== 'Unknown' && p.name.trim() !== ''
                 ) || [];
+
+                console.log('Red players (raw):', redTeamData?.players);
+                console.log('Blue players (raw):', blueTeamData?.players);
+                console.log('Valid red:', validRedPlayers.length, 'Valid blue:', validBluePlayers.length);
 
                 // Check if teams have valid players
                 const hasRedPlayers = validRedPlayers.length > 0;
