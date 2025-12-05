@@ -152,10 +152,8 @@ function getEmblemCellContent(player) {
         return '<span style="color: #666;">No emblem</span>';
     }
 
-    // Construct the emblem URL using player emblem values
-    // P/S = primary/secondary armor colors, EP/ES = emblem primary/secondary colors
-    // EF = emblem foreground shape, EB = emblem background shape
-    const emblem_url = `https://www.halo2pc.com/test-pages/CartoStat/Emblem/emblem.php?P=${player.primary_color}&S=${player.secondary_color}&EP=${player.tertiary_color}&ES=${player.quaternary_color}&EF=${player.emblem_foreground}&EB=${player.emblem_background}&ET=0`;
+    // Construct the emblem URL using Entity emblem server
+    const emblem_url = `http://104.207.143.249:3001/P${player.primary_color}-S${player.secondary_color}-EP${player.tertiary_color}-ES${player.quaternary_color}-EF${player.emblem_foreground}-EB${player.emblem_background}-ET0.png`;
 
     console.log('Emblem URL:', emblem_url);
 
