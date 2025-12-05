@@ -157,6 +157,8 @@
     <Compile Include="classes\webhook_sender.cs" />
     <Compile Include="classes\xls_generator.cs" />
     <Compile Include="classes\object_formatter.cs" />
+    <Compile Include="classes\movement_logger.cs" />
+    <Compile Include="classes\player_data_streamer.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <EmbeddedResource Include="Form1.resx">

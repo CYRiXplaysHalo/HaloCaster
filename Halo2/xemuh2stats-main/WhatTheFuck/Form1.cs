@@ -28,6 +28,8 @@ using System.Numerics;
 using WhatTheFuck.extensions;
 using WhatTheFuck.objects;
 using System.Net;
+using static WhatTheFuck.classes.movement_logger;
+using static WhatTheFuck.classes.player_data_streamer;
 
 
 namespace xemuh2stats
@@ -63,9 +65,11 @@ namespace xemuh2stats
 
             try
             {
-                // Note: emblem.html returns HTML with canvas rendering, not a direct image
-                // Players tab won't show emblems until a server-side image endpoint is added
-                string url = $"https://carnagereport.com/emblem.html?P={primaryColor}&S={secondaryColor}&EP={tertiaryColor}&ES={quaternaryColor}&EF={emblemForeground}&EB={emblemBackground}&ET=0";
+                // Direct PNG image endpoint for emblems
+                // URL format: P=Plate, S=Secondary, EP=EmblemPrimary, ES=EmblemSecondary, EF=EmblemForeground, EB=EmblemBackground, ET=Toggle
+                string url = $"http://104.207.143.249:3001/P{primaryColor}-S{secondaryColor}-EP{tertiaryColor}-ES{quaternaryColor}-EF{emblemForeground}-EB{emblemBackground}-ET0.png";
+
+                Console.WriteLine($"[Emblem] Fetching: {url}");
 
                 using (WebClient client = new WebClient())
                 {
@@ -74,9 +78,12 @@ namespace xemuh2stats
 
                     if (imageData == null || imageData.Length == 0)
                     {
+                        Console.WriteLine($"[Emblem] Empty response for: {url}");
                         failedEmblemRequests.Add(cacheKey);
                         return null;
                     }
+
+                    Console.WriteLine($"[Emblem] Success: {imageData.Length} bytes");
 
                     using (MemoryStream ms = new MemoryStream(imageData))
                     {
@@ -89,8 +96,9 @@ namespace xemuh2stats
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Console.WriteLine($"[Emblem] Error for key {cacheKey}: {ex.Message}");
                 failedEmblemRequests.Add(cacheKey);
                 return null;
             }
@@ -218,6 +226,25 @@ namespace xemuh2stats
                         Program.variant_details_cache = variant_details.get();
                         Program.variant_details_cache.start_time = DateTime.Now;
                         time_lock = true;
+
+                        // Start movement logging when game begins
+                        movement_logger.start_logging();
+
+                        // Start spectator CSV logging when game begins
+                        string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                        player_data_streamer.start_csv_logging(timestamp);
+                    }
+
+                    // Record player positions during game
+                    if (movement_logger.is_logging())
+                    {
+                        movement_logger.record_positions();
+                    }
+
+                    // Broadcast player data to connected TCP clients
+                    if (player_data_streamer.is_running())
+                    {
+                        player_data_streamer.broadcast_player_data();
                     }
                 }
                 else
@@ -245,8 +272,17 @@ namespace xemuh2stats
                         string statsFilePath = xls_generator.dump_game_to_sheet($"{timestamp}", real_time_cache, post_game_, Program.variant_details_cache);
                         string identityFilePath = xls_generator.dump_identity_to_sheet($"{timestamp}", real_time_cache.Count);
 
+                        // Export movement theater data to CSV
+                        string theaterFilePath = movement_logger.export_to_csv(timestamp);
+
+                        // Stop spectator CSV logging
+                        player_data_streamer.stop_csv_logging();
+
                         // Upload stats via SFTP
                         sftp_uploader.upload_stats(statsFilePath, identityFilePath);
+
+                        // Upload theater file via SFTP
+                        sftp_uploader.upload_theater(theaterFilePath);
 
                         // Send webhook notification after stats are exported
                         string[] playerNames = real_time_cache.Select(p => p.GetPlayerName()).ToArray();
@@ -264,6 +300,19 @@ namespace xemuh2stats
                 else
                 {
                     dump_lock = false;
+                }
+
+                // Update spectator mode status and telemetry display
+                if (player_data_streamer.is_running())
+                {
+                    spectator_status_label.Text = $"Status: {player_data_streamer.get_connection_status()}";
+                    spectator_clients_label.Text = $"Connected: {(player_data_streamer.is_connected() ? "Yes" : "No")}";
+                }
+
+                // Always update telemetry display when spectator tab is active (regardless of connection)
+                if (main_tab_control.SelectedTab == spectator_tab_page)
+                {
+                    update_telemetry_display();
                 }
 
                 switch (main_tab_control.SelectedTab.Text)
@@ -383,6 +432,58 @@ namespace xemuh2stats
             //game_events_text_box.SelectionStart = game_events_text_box.Text.Length;
             // scroll it automatically
             //game_events_text_box.ScrollToCaret();
+        }
+
+        /// <summary>
+        /// Update the telemetry display in the spectator tab.
+        /// Preserves scroll position - does NOT auto-scroll when user is reading.
+        /// </summary>
+        private void update_telemetry_display()
+        {
+            try
+            {
+                // Get current scroll position before updating
+                int selectionStart = spectator_telemetry_text_box.SelectionStart;
+                int selectionLength = spectator_telemetry_text_box.SelectionLength;
+
+                // Check if user is at the bottom (auto-scroll should happen)
+                // GetFirstCharIndexFromLine returns -1 for lines past the end
+                int firstVisibleChar = spectator_telemetry_text_box.GetCharIndexFromPosition(new System.Drawing.Point(0, 0));
+                int lastVisibleChar = spectator_telemetry_text_box.GetCharIndexFromPosition(
+                    new System.Drawing.Point(0, spectator_telemetry_text_box.ClientSize.Height - 1));
+                bool wasAtBottom = lastVisibleChar >= spectator_telemetry_text_box.TextLength - 1 ||
+                                   spectator_telemetry_text_box.TextLength == 0;
+
+                // Get new telemetry snapshot
+                string newText = player_data_streamer.get_telemetry_snapshot();
+
+                // Update the text
+                spectator_telemetry_text_box.Text = newText;
+
+                // Restore scroll position or scroll to bottom
+                if (wasAtBottom)
+                {
+                    // User was at bottom, scroll to end
+                    spectator_telemetry_text_box.SelectionStart = spectator_telemetry_text_box.TextLength;
+                    spectator_telemetry_text_box.ScrollToCaret();
+                }
+                else
+                {
+                    // User was reading, preserve position
+                    // Clamp selection to valid range
+                    if (selectionStart <= spectator_telemetry_text_box.TextLength)
+                    {
+                        spectator_telemetry_text_box.SelectionStart = selectionStart;
+                        spectator_telemetry_text_box.SelectionLength = Math.Min(selectionLength,
+                            spectator_telemetry_text_box.TextLength - selectionStart);
+                        spectator_telemetry_text_box.ScrollToCaret();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error updating telemetry display: {ex.Message}");
+            }
         }
 
         private void render_weapon_stat_tab()
@@ -884,6 +985,21 @@ namespace xemuh2stats
 
                         UpdateHookStatus("Step 6: Starting WebSocket server...");
                         websocket_communicator.start(websocket_bind_text_box.Text, websocket_bind_port_text_box.Text);
+
+                        UpdateHookStatus("Step 7: Starting UDP player data streamer...");
+                        // Auto-start streamer with settings from Spectator Mode tab
+                        string targetIp = spectator_ip_text_box.Text;
+                        int streamerPort;
+                        if (!int.TryParse(spectator_port_text_box.Text, out streamerPort))
+                            streamerPort = 2222;
+                        player_data_streamer.start_server(targetIp, streamerPort);
+
+                        // Streamer always starts now (works locally even without listener)
+                        spectator_start_button.Text = "Stop Streaming";
+                        spectator_status_label.Text = $"Status: {player_data_streamer.get_connection_status()}";
+                        spectator_ip_text_box.Enabled = false;
+                        spectator_port_text_box.Enabled = false;
+
                         UpdateHookStatus("Ready - Hooked");
                     }
                     catch (Exception ex)
@@ -1016,6 +1132,9 @@ namespace xemuh2stats
 
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
         {
+            // Stop the player data streamer
+            player_data_streamer.stop_server();
+
             if(xemu_proccess?.HasExited == false)
                 xemu_proccess.Kill();
         }
@@ -1077,45 +1196,102 @@ namespace xemuh2stats
             Process.Start("https://networkengineering.stackexchange.com/a/59838");
         }
 
-        // Dark mode toggle
-        private bool isDarkMode = true; // Default to dark mode
+        private void spectator_start_button_Click(object sender, EventArgs e)
+        {
+            if (!player_data_streamer.is_running())
+            {
+                // Start the streamer with configured target IP and port
+                string targetIp = spectator_ip_text_box.Text;
+                int port;
+                if (!int.TryParse(spectator_port_text_box.Text, out port))
+                    port = 2222;
+
+                player_data_streamer.start_server(targetIp, port);
+
+                // Streamer always starts now (works locally even without listener)
+                spectator_start_button.Text = "Stop Streaming";
+                spectator_status_label.Text = $"Status: {player_data_streamer.get_connection_status()}";
+                spectator_ip_text_box.Enabled = false;
+                spectator_port_text_box.Enabled = false;
+            }
+            else
+            {
+                // Stop the streamer
+                player_data_streamer.stop_server();
+                spectator_start_button.Text = "Start Streaming";
+                spectator_status_label.Text = "Status: Stopped";
+                spectator_clients_label.Text = "Connected: No";
+                spectator_ip_text_box.Enabled = true;
+                spectator_port_text_box.Enabled = true;
+            }
+        }
+
+        // Theme selection: 0 = Halo (default), 1 = Dark, 2 = Light
+        private int currentTheme = 0;
 
         private void theme_toggle_button_Click(object sender, EventArgs e)
         {
-            isDarkMode = !isDarkMode;
+            currentTheme = (currentTheme + 1) % 3;
             ApplyTheme();
         }
 
         private void ApplyTheme()
         {
             System.Drawing.Color backColor, foreColor, controlBackColor, gridBackColor, gridForeColor;
+            System.Drawing.Color accentColor, buttonBackColor, buttonHoverColor, headerBackColor;
 
-            if (isDarkMode)
+            switch (currentTheme)
             {
-                backColor = System.Drawing.Color.FromArgb(30, 30, 30);
-                foreColor = System.Drawing.Color.White;
-                controlBackColor = System.Drawing.Color.FromArgb(45, 45, 48);
-                gridBackColor = System.Drawing.Color.FromArgb(37, 37, 38);
-                gridForeColor = System.Drawing.Color.White;
-                theme_toggle_button.Text = "☀";
-            }
-            else
-            {
-                backColor = SystemColors.Control;
-                foreColor = SystemColors.ControlText;
-                controlBackColor = SystemColors.Window;
-                gridBackColor = SystemColors.Window;
-                gridForeColor = SystemColors.ControlText;
-                theme_toggle_button.Text = "🌙";
+                case 0: // Halo Theme (Default) - Dark with teal/cyan accents
+                    backColor = System.Drawing.Color.FromArgb(18, 22, 28);           // Deep space black
+                    foreColor = System.Drawing.Color.FromArgb(220, 230, 240);        // Soft white
+                    controlBackColor = System.Drawing.Color.FromArgb(28, 35, 45);    // Darker control bg
+                    gridBackColor = System.Drawing.Color.FromArgb(22, 28, 38);       // Grid background
+                    gridForeColor = System.Drawing.Color.FromArgb(200, 215, 225);    // Grid text
+                    accentColor = System.Drawing.Color.FromArgb(0, 180, 216);        // Halo teal/cyan
+                    buttonBackColor = System.Drawing.Color.FromArgb(0, 140, 168);    // Button teal
+                    buttonHoverColor = System.Drawing.Color.FromArgb(0, 200, 230);   // Hover teal
+                    headerBackColor = System.Drawing.Color.FromArgb(12, 16, 22);     // Header dark
+                    theme_toggle_button.Text = "◆";
+                    break;
+
+                case 1: // Dark Theme
+                    backColor = System.Drawing.Color.FromArgb(30, 30, 30);
+                    foreColor = System.Drawing.Color.White;
+                    controlBackColor = System.Drawing.Color.FromArgb(45, 45, 48);
+                    gridBackColor = System.Drawing.Color.FromArgb(37, 37, 38);
+                    gridForeColor = System.Drawing.Color.White;
+                    accentColor = System.Drawing.Color.FromArgb(100, 100, 100);
+                    buttonBackColor = System.Drawing.Color.FromArgb(60, 60, 65);
+                    buttonHoverColor = System.Drawing.Color.FromArgb(80, 80, 85);
+                    headerBackColor = System.Drawing.Color.FromArgb(25, 25, 25);
+                    theme_toggle_button.Text = "☀";
+                    break;
+
+                default: // Light Theme
+                    backColor = SystemColors.Control;
+                    foreColor = SystemColors.ControlText;
+                    controlBackColor = SystemColors.Window;
+                    gridBackColor = SystemColors.Window;
+                    gridForeColor = SystemColors.ControlText;
+                    accentColor = System.Drawing.Color.FromArgb(0, 120, 215);
+                    buttonBackColor = SystemColors.Control;
+                    buttonHoverColor = SystemColors.ControlLight;
+                    headerBackColor = SystemColors.Control;
+                    theme_toggle_button.Text = "🌙";
+                    break;
             }
 
             this.BackColor = backColor;
             this.ForeColor = foreColor;
 
-            ApplyThemeToControls(this.Controls, backColor, foreColor, controlBackColor, gridBackColor, gridForeColor);
+            ApplyThemeToControls(this.Controls, backColor, foreColor, controlBackColor, gridBackColor, gridForeColor, accentColor, buttonBackColor, headerBackColor);
         }
 
-        private void ApplyThemeToControls(System.Windows.Forms.Control.ControlCollection controls, System.Drawing.Color backColor, System.Drawing.Color foreColor, System.Drawing.Color controlBackColor, System.Drawing.Color gridBackColor, System.Drawing.Color gridForeColor)
+        private void ApplyThemeToControls(System.Windows.Forms.Control.ControlCollection controls,
+            System.Drawing.Color backColor, System.Drawing.Color foreColor, System.Drawing.Color controlBackColor,
+            System.Drawing.Color gridBackColor, System.Drawing.Color gridForeColor,
+            System.Drawing.Color accentColor, System.Drawing.Color buttonBackColor, System.Drawing.Color headerBackColor)
         {
             foreach (System.Windows.Forms.Control control in controls)
             {
@@ -1125,43 +1301,97 @@ namespace xemuh2stats
                     dgv.ForeColor = gridForeColor;
                     dgv.DefaultCellStyle.BackColor = gridBackColor;
                     dgv.DefaultCellStyle.ForeColor = gridForeColor;
-                    dgv.ColumnHeadersDefaultCellStyle.BackColor = backColor;
-                    dgv.ColumnHeadersDefaultCellStyle.ForeColor = foreColor;
+                    dgv.DefaultCellStyle.SelectionBackColor = accentColor;
+                    dgv.DefaultCellStyle.SelectionForeColor = System.Drawing.Color.White;
+                    dgv.ColumnHeadersDefaultCellStyle.BackColor = headerBackColor;
+                    dgv.ColumnHeadersDefaultCellStyle.ForeColor = currentTheme == 0 ? accentColor : foreColor;
+                    dgv.ColumnHeadersDefaultCellStyle.Font = new System.Drawing.Font("Segoe UI Semibold", 9F);
                     dgv.EnableHeadersVisualStyles = false;
+                    dgv.GridColor = currentTheme == 0 ? System.Drawing.Color.FromArgb(40, 50, 65) : System.Drawing.Color.FromArgb(60, 60, 60);
+                    dgv.BorderStyle = BorderStyle.None;
                 }
-                else if (control is System.Windows.Forms.TextBox || control is ComboBox || control is RichTextBox)
+                else if (control is System.Windows.Forms.TextBox tb)
                 {
-                    control.BackColor = controlBackColor;
-                    control.ForeColor = foreColor;
+                    tb.BackColor = controlBackColor;
+                    tb.ForeColor = foreColor;
+                    tb.BorderStyle = BorderStyle.FixedSingle;
+                }
+                else if (control is ComboBox cb)
+                {
+                    cb.BackColor = controlBackColor;
+                    cb.ForeColor = foreColor;
+                    cb.FlatStyle = FlatStyle.Flat;
+                }
+                else if (control is RichTextBox rtb)
+                {
+                    rtb.BackColor = controlBackColor;
+                    rtb.ForeColor = foreColor;
+                    rtb.BorderStyle = BorderStyle.None;
                 }
                 else if (control is Button btn)
                 {
                     if (btn != theme_toggle_button)
                     {
-                        btn.BackColor = controlBackColor;
-                        btn.ForeColor = foreColor;
+                        btn.BackColor = buttonBackColor;
+                        btn.ForeColor = currentTheme == 0 ? System.Drawing.Color.White : foreColor;
                         btn.FlatStyle = FlatStyle.Flat;
-                        btn.FlatAppearance.BorderColor = System.Drawing.Color.Gray;
+                        btn.FlatAppearance.BorderColor = currentTheme == 0 ? accentColor : System.Drawing.Color.Gray;
+                        btn.FlatAppearance.BorderSize = currentTheme == 0 ? 1 : 1;
+
+                        // Special styling for launch button
+                        if (btn == xemu_launch_button)
+                        {
+                            btn.BackColor = currentTheme == 0 ? System.Drawing.Color.FromArgb(0, 160, 190) : buttonBackColor;
+                            btn.Font = new System.Drawing.Font("Segoe UI Semibold", 14F);
+                        }
                     }
                 }
-                else if (control is TabControl || control is TabPage || control is GroupBox || control is Panel)
+                else if (control is TabControl tc)
                 {
-                    control.BackColor = backColor;
-                    control.ForeColor = foreColor;
+                    tc.BackColor = backColor;
+                    tc.ForeColor = foreColor;
                 }
-                else if (control is Label || control is CheckBox || control is LinkLabel)
+                else if (control is TabPage tp)
                 {
-                    control.ForeColor = foreColor;
+                    tp.BackColor = backColor;
+                    tp.ForeColor = foreColor;
+                }
+                else if (control is GroupBox gb)
+                {
+                    gb.BackColor = backColor;
+                    gb.ForeColor = currentTheme == 0 ? accentColor : foreColor;
+                }
+                else if (control is Panel pnl)
+                {
+                    pnl.BackColor = backColor;
+                    pnl.ForeColor = foreColor;
+                }
+                else if (control is Label lbl)
+                {
+                    lbl.ForeColor = foreColor;
+                }
+                else if (control is CheckBox chk)
+                {
+                    chk.ForeColor = foreColor;
+                }
+                else if (control is LinkLabel ll)
+                {
+                    ll.LinkColor = accentColor;
+                    ll.VisitedLinkColor = accentColor;
                 }
                 else if (control is StatusStrip ss)
                 {
-                    ss.BackColor = backColor;
+                    ss.BackColor = headerBackColor;
                     ss.ForeColor = foreColor;
+                    foreach (ToolStripItem item in ss.Items)
+                    {
+                        item.ForeColor = currentTheme == 0 ? System.Drawing.Color.FromArgb(180, 200, 210) : foreColor;
+                    }
                 }
 
                 if (control.HasChildren)
                 {
-                    ApplyThemeToControls(control.Controls, backColor, foreColor, controlBackColor, gridBackColor, gridForeColor);
+                    ApplyThemeToControls(control.Controls, backColor, foreColor, controlBackColor, gridBackColor, gridForeColor, accentColor, buttonBackColor, headerBackColor);
                 }
             }
         }

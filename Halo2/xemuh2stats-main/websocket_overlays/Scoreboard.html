@@ -263,18 +263,18 @@
         </div>
 
         <div id="scoreboard-container">
-            <!-- Red Team Header -->
-            <div class="team-header red">
+            <!-- Red Team Header (hidden until data exists) -->
+            <div class="team-header red" id="red-team-header" style="display:none;">
                 <span class="team-name" id="red-team-name">Red Team</span>
                 <span class="team-score" id="red-team-score">0</span>
             </div>
-            <!-- Blue Team Header -->
-            <div class="team-header blue">
+            <!-- Blue Team Header (hidden until data exists) -->
+            <div class="team-header blue" id="blue-team-header" style="display:none;">
                 <span class="team-name" id="blue-team-name">Blue Team</span>
                 <span class="team-score" id="blue-team-score">0</span>
             </div>
-            <!-- Gap -->
-            <div class="team-gap"></div>
+            <!-- Gap between headers and players (hidden until data exists) -->
+            <div class="team-gap" id="team-gap" style="display:none;"></div>
             <!-- Players Section -->
             <div id="players-section" class="players-section">
                 <!-- Dynamic player rows -->
@@ -297,11 +297,27 @@
             // Track player states to avoid unnecessary DOM updates
             let playerRowCache = new Map();
 
+            // Detect if running as local file (file:// protocol)
+            const isLocalFile = window.location.protocol === 'file:';
+
             // Populate game selector from VPS API
             let gameSelectorInitialized = false;
             async function populateGameSelector() {
                 const gameSelect = document.getElementById('game-select');
                 const previousValue = gameSelect.value;
+
+                // Skip API calls when running as local file
+                if (isLocalFile) {
+                    if (!gameSelectorInitialized) {
+                        gameSelect.innerHTML = '<option value="1">Local Mode</option>';
+                        gameSelectorInitialized = true;
+                        gameSelect.addEventListener('change', (e) => {
+                            currentGame = e.target.value;
+                            switchGame();
+                        });
+                    }
+                    return;
+                }
 
                 try {
                     const response = await fetch('/api/halocaster');
@@ -368,6 +384,11 @@
                     return { host: urlHost, port: urlPort || '3333' };
                 }
 
+                // Skip API calls when running as local file - use config.js directly
+                if (isLocalFile) {
+                    return { host: window.config.host, port: window.config.port };
+                }
+
                 try {
                     const response = await fetch(`/api/halocaster/${gameSlot}`);
                     if (response.ok) {
@@ -390,13 +411,10 @@
                 if (updateInterval) clearInterval(updateInterval);
                 client.disconnect();
 
-                // Clear scoreboard
+                // Don't clear scoreboard - keep previous game data until new game populates
+                // Just reset the data references so new data will come in
                 redTeamData = null;
                 blueTeamData = null;
-                playerRowCache.clear();
-                document.getElementById('players-section').innerHTML = '';
-                document.getElementById('red-team-score').textContent = '0';
-                document.getElementById('blue-team-score').textContent = '0';
 
                 // Create new client and reconnect
                 client = new websocket_client();
@@ -441,6 +459,7 @@
             }
 
             function handleTeamScoreboard(response) {
+                console.log('Received team scoreboard:', response);
                 const teamIndex = parseInt(response.team_index);
 
                 if (teamIndex === 0) {
@@ -466,32 +485,63 @@
                 const gameType = redTeamData?.game_type || blueTeamData?.game_type;
                 const useTimeFormat = isTimeBasedGameType(gameType);
 
+                // Filter out Unknown/empty players
+                const validRedPlayers = redTeamData?.players?.filter(p =>
+                    p.name && p.name !== 'Unknown' && p.name.trim() !== ''
+                ) || [];
+                const validBluePlayers = blueTeamData?.players?.filter(p =>
+                    p.name && p.name !== 'Unknown' && p.name.trim() !== ''
+                ) || [];
+
+                console.log('Red players (raw):', redTeamData?.players);
+                console.log('Blue players (raw):', blueTeamData?.players);
+                console.log('Valid red:', validRedPlayers.length, 'Valid blue:', validBluePlayers.length);
+
+                // Check if teams have valid players
+                const hasRedPlayers = validRedPlayers.length > 0;
+                const hasBluePlayers = validBluePlayers.length > 0;
+
+                // Get elements
+                const redHeader = document.getElementById('red-team-header');
+                const blueHeader = document.getElementById('blue-team-header');
+                const teamGap = document.getElementById('team-gap');
+                const playersSection = document.getElementById('players-section');
+
+                // If no valid players at all, hide everything
+                if (!hasRedPlayers && !hasBluePlayers) {
+                    redHeader.style.display = 'none';
+                    blueHeader.style.display = 'none';
+                    teamGap.style.display = 'none';
+                    playersSection.innerHTML = '';
+                    playerRowCache.clear();
+                    return;
+                }
+
+                // Show/hide team headers based on whether they have players
+                redHeader.style.display = hasRedPlayers ? 'flex' : 'none';
+                blueHeader.style.display = hasBluePlayers ? 'flex' : 'none';
+                teamGap.style.display = (hasRedPlayers || hasBluePlayers) ? 'block' : 'none';
+
                 // Update team headers
-                if (redTeamData) {
+                if (hasRedPlayers) {
                     document.getElementById('red-team-name').textContent = redTeamData.team_name || 'Red Team';
                     const redScore = redTeamData.team_score || 0;
                     document.getElementById('red-team-score').textContent = useTimeFormat ? formatTime(redScore) : redScore;
                 }
-                if (blueTeamData) {
+                if (hasBluePlayers) {
                     document.getElementById('blue-team-name').textContent = blueTeamData.team_name || 'Blue Team';
                     const blueScore = blueTeamData.team_score || 0;
                     document.getElementById('blue-team-score').textContent = useTimeFormat ? formatTime(blueScore) : blueScore;
                 }
 
-                const playersSection = document.getElementById('players-section');
-
-                // Collect all current players
+                // Collect all current valid players
                 const allPlayers = [];
-                if (redTeamData && redTeamData.players) {
-                    redTeamData.players.forEach((player, idx) => {
-                        allPlayers.push({ player, teamColor: 'red', gameType: redTeamData.game_type, id: `red-${idx}` });
-                    });
-                }
-                if (blueTeamData && blueTeamData.players) {
-                    blueTeamData.players.forEach((player, idx) => {
-                        allPlayers.push({ player, teamColor: 'blue', gameType: blueTeamData.game_type, id: `blue-${idx}` });
-                    });
-                }
+                validRedPlayers.forEach((player, idx) => {
+                    allPlayers.push({ player, teamColor: 'red', gameType: redTeamData.game_type, id: `red-${idx}` });
+                });
+                validBluePlayers.forEach((player, idx) => {
+                    allPlayers.push({ player, teamColor: 'blue', gameType: blueTeamData.game_type, id: `blue-${idx}` });
+                });
 
                 // Track which rows we've seen this update
                 const seenIds = new Set();
@@ -586,28 +636,26 @@
                 const emblemDiv = document.createElement('div');
                 emblemDiv.className = 'player-emblem';
 
+                // Debug: log emblem URL
+                if (player.emblem_url) {
+                    console.log(`Emblem URL for ${player.name}: ${player.emblem_url}`);
+                }
+
                 if (player.is_dead) {
                     emblemDiv.innerHTML = '<span class="dead-x">X</span>';
                 } else if (player.emblem_url) {
-                    // Use canvas with crossOrigin for proper rendering
-                    const canvas = document.createElement('canvas');
-                    canvas.width = 22;
-                    canvas.height = 22;
-                    emblemDiv.appendChild(canvas);
-
-                    const img = new Image();
-                    img.crossOrigin = 'anonymous';
-                    img.onload = function() {
-                        const ctx = canvas.getContext('2d');
-                        ctx.drawImage(img, 0, 0, 22, 22);
-                    };
+                    // Use img tag directly for PNG emblems
+                    // Note: Not using crossOrigin to avoid CORS issues with emblem server
+                    const img = document.createElement('img');
+                    img.style.width = '22px';
+                    img.style.height = '22px';
                     img.onerror = function() {
-                        // Fallback on error
-                        const ctx = canvas.getContext('2d');
-                        ctx.fillStyle = '#444';
-                        ctx.fillRect(0, 0, 22, 22);
+                        console.error(`Failed to load emblem: ${player.emblem_url}`);
+                        this.style.display = 'none';
+                        emblemDiv.innerHTML = '<span style="width:22px;height:22px;background:#444;border-radius:2px;display:inline-block;"></span>';
                     };
                     img.src = player.emblem_url;
+                    emblemDiv.appendChild(img);
                 } else {
                     emblemDiv.innerHTML = '<span style="width:22px;height:22px;background:#444;border-radius:2px;display:inline-block;"></span>';
                 }

@@ -118,6 +118,16 @@
             this.hook_status_label = new System.Windows.Forms.ToolStripStatusLabel();
             this.events_tab_page = new System.Windows.Forms.TabPage();
             this.game_events_text_box = new System.Windows.Forms.RichTextBox();
+            this.spectator_tab_page = new System.Windows.Forms.TabPage();
+            this.spectator_settings_group_box = new System.Windows.Forms.GroupBox();
+            this.spectator_ip_label = new System.Windows.Forms.Label();
+            this.spectator_ip_text_box = new System.Windows.Forms.TextBox();
+            this.spectator_port_label = new System.Windows.Forms.Label();
+            this.spectator_port_text_box = new System.Windows.Forms.TextBox();
+            this.spectator_start_button = new System.Windows.Forms.Button();
+            this.spectator_status_label = new System.Windows.Forms.Label();
+            this.spectator_clients_label = new System.Windows.Forms.Label();
+            this.spectator_telemetry_text_box = new System.Windows.Forms.TextBox();
             this.main_tab_control.SuspendLayout();
             this.setup_tab_page.SuspendLayout();
             this.settings_group_box.SuspendLayout();
@@ -136,6 +146,8 @@
             this.groupBox2.SuspendLayout();
             this.statusStrip1.SuspendLayout();
             this.events_tab_page.SuspendLayout();
+            this.spectator_tab_page.SuspendLayout();
+            this.spectator_settings_group_box.SuspendLayout();
             this.SuspendLayout();
             //
             // main_tab_control
@@ -149,6 +161,7 @@
             this.main_tab_control.Controls.Add(this.weapon_stats_tab);
             this.main_tab_control.Controls.Add(this.debug_tab);
             this.main_tab_control.Controls.Add(this.obs_tab_page);
+            this.main_tab_control.Controls.Add(this.spectator_tab_page);
             this.main_tab_control.Controls.Add(this.events_tab_page);
             this.main_tab_control.Location = new System.Drawing.Point(12, 12);
             this.main_tab_control.Name = "main_tab_control";
@@ -169,7 +182,7 @@
             this.setup_tab_page.Padding = new System.Windows.Forms.Padding(3);
             this.setup_tab_page.Size = new System.Drawing.Size(768, 624);
             this.setup_tab_page.TabIndex = 2;
-            this.setup_tab_page.Text = "setup";
+            this.setup_tab_page.Text = "Setup";
             this.setup_tab_page.UseVisualStyleBackColor = true;
             // 
             // new_configuration_button
@@ -376,7 +389,7 @@
             this.disable_rendering_check_box.Name = "disable_rendering_check_box";
             this.disable_rendering_check_box.Size = new System.Drawing.Size(106, 17);
             this.disable_rendering_check_box.TabIndex = 1;
-            this.disable_rendering_check_box.Text = "disable rendering";
+            this.disable_rendering_check_box.Text = "Disable Rendering";
             this.disable_rendering_check_box.UseVisualStyleBackColor = true;
             this.disable_rendering_check_box.Visible = false;
             this.disable_rendering_check_box.CheckedChanged += new System.EventHandler(this.disable_rendering_check_box_CheckedChanged);
@@ -390,7 +403,7 @@
             this.profile_disabled_check_box.Name = "profile_disabled_check_box";
             this.profile_disabled_check_box.Size = new System.Drawing.Size(77, 17);
             this.profile_disabled_check_box.TabIndex = 0;
-            this.profile_disabled_check_box.Text = "Dedi mode";
+            this.profile_disabled_check_box.Text = "Dedi Mode";
             this.profile_disabled_check_box.UseVisualStyleBackColor = true;
             this.profile_disabled_check_box.CheckedChanged += new System.EventHandler(this.profile_disabled_check_box_CheckedChanged);
             // 
@@ -623,49 +636,49 @@
             // 
             // weapon_name_coluimn
             // 
-            this.weapon_name_coluimn.HeaderText = "name";
+            this.weapon_name_coluimn.HeaderText = "Weapon";
             this.weapon_name_coluimn.Name = "weapon_name_coluimn";
             this.weapon_name_coluimn.ReadOnly = true;
             this.weapon_name_coluimn.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             // 
             // weapon_kills_column
             // 
-            this.weapon_kills_column.HeaderText = "kills";
+            this.weapon_kills_column.HeaderText = "Kills";
             this.weapon_kills_column.Name = "weapon_kills_column";
             this.weapon_kills_column.ReadOnly = true;
             this.weapon_kills_column.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             // 
             // weapon_headshot_column
             // 
-            this.weapon_headshot_column.HeaderText = "head shot Kills";
+            this.weapon_headshot_column.HeaderText = "Headshot Kills";
             this.weapon_headshot_column.Name = "weapon_headshot_column";
             this.weapon_headshot_column.ReadOnly = true;
             this.weapon_headshot_column.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             // 
             // weapon_deaths_column
             // 
-            this.weapon_deaths_column.HeaderText = "deaths";
+            this.weapon_deaths_column.HeaderText = "Deaths";
             this.weapon_deaths_column.Name = "weapon_deaths_column";
             this.weapon_deaths_column.ReadOnly = true;
             this.weapon_deaths_column.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             // 
             // weapon_suicide_column
             // 
-            this.weapon_suicide_column.HeaderText = "suicide";
+            this.weapon_suicide_column.HeaderText = "Suicides";
             this.weapon_suicide_column.Name = "weapon_suicide_column";
             this.weapon_suicide_column.ReadOnly = true;
             this.weapon_suicide_column.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             // 
             // weapon_shots_fired_column
             // 
-            this.weapon_shots_fired_column.HeaderText = "shots fired";
+            this.weapon_shots_fired_column.HeaderText = "Shots Fired";
             this.weapon_shots_fired_column.Name = "weapon_shots_fired_column";
             this.weapon_shots_fired_column.ReadOnly = true;
             this.weapon_shots_fired_column.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             // 
             // weapon_shots_hit_column
             // 
-            this.weapon_shots_hit_column.HeaderText = "shots hit";
+            this.weapon_shots_hit_column.HeaderText = "Shots Hit";
             this.weapon_shots_hit_column.Name = "weapon_shots_hit_column";
             this.weapon_shots_hit_column.ReadOnly = true;
             this.weapon_shots_hit_column.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
@@ -679,7 +692,7 @@
             this.debug_tab.Padding = new System.Windows.Forms.Padding(3);
             this.debug_tab.Size = new System.Drawing.Size(768, 624);
             this.debug_tab.TabIndex = 3;
-            this.debug_tab.Text = "debug";
+            this.debug_tab.Text = "Debug";
             this.debug_tab.UseVisualStyleBackColor = true;
             // 
             // dump_stats_to_binary_button
@@ -708,27 +721,27 @@
             // 
             // asdf_1
             // 
-            this.asdf_1.HeaderText = "name";
+            this.asdf_1.HeaderText = "Name";
             this.asdf_1.Name = "asdf_1";
             // 
             // debug_index_column
             // 
-            this.debug_index_column.HeaderText = "player_index";
+            this.debug_index_column.HeaderText = "Player Index";
             this.debug_index_column.Name = "debug_index_column";
             // 
             // asdf_2
             // 
-            this.asdf_2.HeaderText = "game_addr";
+            this.asdf_2.HeaderText = "Game Address";
             this.asdf_2.Name = "asdf_2";
             // 
             // asdf_3
             // 
-            this.asdf_3.HeaderText = "medal_addr";
+            this.asdf_3.HeaderText = "Medal Address";
             this.asdf_3.Name = "asdf_3";
             // 
             // asdf_4
             // 
-            this.asdf_4.HeaderText = "weapon_addr";
+            this.asdf_4.HeaderText = "Weapon Address";
             this.asdf_4.Name = "asdf_4";
             // 
             // obs_tab_page
@@ -744,7 +757,7 @@
             this.obs_tab_page.Padding = new System.Windows.Forms.Padding(3);
             this.obs_tab_page.Size = new System.Drawing.Size(768, 624);
             this.obs_tab_page.TabIndex = 4;
-            this.obs_tab_page.Text = "obs configuration";
+            this.obs_tab_page.Text = "OBS Configuration";
             this.obs_tab_page.UseVisualStyleBackColor = true;
             // 
             // label10
@@ -978,18 +991,123 @@
             this.events_tab_page.Padding = new System.Windows.Forms.Padding(3);
             this.events_tab_page.Size = new System.Drawing.Size(768, 624);
             this.events_tab_page.TabIndex = 5;
-            this.events_tab_page.Text = "game events";
+            this.events_tab_page.Text = "Game Events";
             this.events_tab_page.UseVisualStyleBackColor = true;
-            // 
+            //
             // game_events_text_box
-            // 
+            //
             this.game_events_text_box.Dock = System.Windows.Forms.DockStyle.Fill;
             this.game_events_text_box.Location = new System.Drawing.Point(3, 3);
             this.game_events_text_box.Name = "game_events_text_box";
             this.game_events_text_box.Size = new System.Drawing.Size(762, 618);
             this.game_events_text_box.TabIndex = 0;
             this.game_events_text_box.Text = "";
-            // 
+            //
+            // spectator_tab_page
+            //
+            this.spectator_tab_page.Controls.Add(this.spectator_telemetry_text_box);
+            this.spectator_tab_page.Controls.Add(this.spectator_settings_group_box);
+            this.spectator_tab_page.Controls.Add(this.spectator_status_label);
+            this.spectator_tab_page.Controls.Add(this.spectator_clients_label);
+            this.spectator_tab_page.Location = new System.Drawing.Point(4, 22);
+            this.spectator_tab_page.Name = "spectator_tab_page";
+            this.spectator_tab_page.Padding = new System.Windows.Forms.Padding(3);
+            this.spectator_tab_page.Size = new System.Drawing.Size(768, 624);
+            this.spectator_tab_page.TabIndex = 8;
+            this.spectator_tab_page.Text = "Spectator Mode";
+            this.spectator_tab_page.UseVisualStyleBackColor = true;
+            //
+            // spectator_settings_group_box
+            //
+            this.spectator_settings_group_box.Controls.Add(this.spectator_ip_label);
+            this.spectator_settings_group_box.Controls.Add(this.spectator_ip_text_box);
+            this.spectator_settings_group_box.Controls.Add(this.spectator_port_label);
+            this.spectator_settings_group_box.Controls.Add(this.spectator_port_text_box);
+            this.spectator_settings_group_box.Controls.Add(this.spectator_start_button);
+            this.spectator_settings_group_box.Location = new System.Drawing.Point(6, 6);
+            this.spectator_settings_group_box.Name = "spectator_settings_group_box";
+            this.spectator_settings_group_box.Size = new System.Drawing.Size(400, 100);
+            this.spectator_settings_group_box.TabIndex = 0;
+            this.spectator_settings_group_box.TabStop = false;
+            this.spectator_settings_group_box.Text = "UDP Stream Settings";
+            //
+            // spectator_ip_label
+            //
+            this.spectator_ip_label.AutoSize = true;
+            this.spectator_ip_label.Location = new System.Drawing.Point(6, 25);
+            this.spectator_ip_label.Name = "spectator_ip_label";
+            this.spectator_ip_label.Size = new System.Drawing.Size(45, 13);
+            this.spectator_ip_label.TabIndex = 0;
+            this.spectator_ip_label.Text = "Target IP:";
+            //
+            // spectator_ip_text_box
+            //
+            this.spectator_ip_text_box.Location = new System.Drawing.Point(70, 22);
+            this.spectator_ip_text_box.Name = "spectator_ip_text_box";
+            this.spectator_ip_text_box.Size = new System.Drawing.Size(120, 20);
+            this.spectator_ip_text_box.TabIndex = 1;
+            this.spectator_ip_text_box.Text = "127.0.0.1";
+            //
+            // spectator_port_label
+            //
+            this.spectator_port_label.AutoSize = true;
+            this.spectator_port_label.Location = new System.Drawing.Point(6, 51);
+            this.spectator_port_label.Name = "spectator_port_label";
+            this.spectator_port_label.Size = new System.Drawing.Size(29, 13);
+            this.spectator_port_label.TabIndex = 2;
+            this.spectator_port_label.Text = "Port:";
+            //
+            // spectator_port_text_box
+            //
+            this.spectator_port_text_box.Location = new System.Drawing.Point(70, 48);
+            this.spectator_port_text_box.Name = "spectator_port_text_box";
+            this.spectator_port_text_box.Size = new System.Drawing.Size(120, 20);
+            this.spectator_port_text_box.TabIndex = 3;
+            this.spectator_port_text_box.Text = "2222";
+            //
+            // spectator_start_button
+            //
+            this.spectator_start_button.Location = new System.Drawing.Point(210, 22);
+            this.spectator_start_button.Name = "spectator_start_button";
+            this.spectator_start_button.Size = new System.Drawing.Size(180, 46);
+            this.spectator_start_button.TabIndex = 4;
+            this.spectator_start_button.Text = "Start Streaming";
+            this.spectator_start_button.UseVisualStyleBackColor = true;
+            this.spectator_start_button.Click += new System.EventHandler(this.spectator_start_button_Click);
+            //
+            // spectator_status_label
+            //
+            this.spectator_status_label.AutoSize = true;
+            this.spectator_status_label.Location = new System.Drawing.Point(6, 120);
+            this.spectator_status_label.Name = "spectator_status_label";
+            this.spectator_status_label.Size = new System.Drawing.Size(74, 13);
+            this.spectator_status_label.TabIndex = 1;
+            this.spectator_status_label.Text = "Status: Stopped";
+            //
+            // spectator_clients_label
+            //
+            this.spectator_clients_label.AutoSize = true;
+            this.spectator_clients_label.Location = new System.Drawing.Point(6, 140);
+            this.spectator_clients_label.Name = "spectator_clients_label";
+            this.spectator_clients_label.Size = new System.Drawing.Size(107, 13);
+            this.spectator_clients_label.TabIndex = 2;
+            this.spectator_clients_label.Text = "Connected Clients: 0";
+            //
+            // spectator_telemetry_text_box
+            //
+            this.spectator_telemetry_text_box.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.spectator_telemetry_text_box.Font = new System.Drawing.Font("Consolas", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
+            this.spectator_telemetry_text_box.Location = new System.Drawing.Point(6, 165);
+            this.spectator_telemetry_text_box.Multiline = true;
+            this.spectator_telemetry_text_box.Name = "spectator_telemetry_text_box";
+            this.spectator_telemetry_text_box.ReadOnly = true;
+            this.spectator_telemetry_text_box.ScrollBars = System.Windows.Forms.ScrollBars.Both;
+            this.spectator_telemetry_text_box.Size = new System.Drawing.Size(756, 453);
+            this.spectator_telemetry_text_box.TabIndex = 3;
+            this.spectator_telemetry_text_box.WordWrap = false;
+            //
             // Form1
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
@@ -1014,7 +1132,7 @@
             this.theme_toggle_button.UseVisualStyleBackColor = true;
             this.theme_toggle_button.Click += new System.EventHandler(this.theme_toggle_button_Click);
             this.Name = "Form1";
-            this.Text = "I hate my life";
+            this.Text = "HaloCaster";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.Form1_FormClosing);
             this.main_tab_control.ResumeLayout(false);
             this.setup_tab_page.ResumeLayout(false);
@@ -1040,6 +1158,10 @@
             this.statusStrip1.ResumeLayout(false);
             this.statusStrip1.PerformLayout();
             this.events_tab_page.ResumeLayout(false);
+            this.spectator_tab_page.ResumeLayout(false);
+            this.spectator_tab_page.PerformLayout();
+            this.spectator_settings_group_box.ResumeLayout(false);
+            this.spectator_settings_group_box.PerformLayout();
             this.ResumeLayout(false);
             this.PerformLayout();
 
@@ -1135,6 +1257,16 @@
         private System.Windows.Forms.LinkLabel websocket_bind_link_label;
         private System.Windows.Forms.TabPage events_tab_page;
         private System.Windows.Forms.RichTextBox game_events_text_box;
+        private System.Windows.Forms.TabPage spectator_tab_page;
+        private System.Windows.Forms.GroupBox spectator_settings_group_box;
+        private System.Windows.Forms.Label spectator_ip_label;
+        private System.Windows.Forms.TextBox spectator_ip_text_box;
+        private System.Windows.Forms.Label spectator_port_label;
+        private System.Windows.Forms.TextBox spectator_port_text_box;
+        private System.Windows.Forms.Button spectator_start_button;
+        private System.Windows.Forms.Label spectator_status_label;
+        private System.Windows.Forms.Label spectator_clients_label;
+        private System.Windows.Forms.TextBox spectator_telemetry_text_box;
     }
 }
 
