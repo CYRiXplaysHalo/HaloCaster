@@ -178,8 +178,15 @@ namespace xemuh2stats
                     {
                         Program.variant_details_cache.end_time = DateTime.Now;
 
-                        int player_count =
-                            Program.memory.ReadInt(Program.game_state_resolver["game_state_players"].address + 0x3C);
+                        long playerBaseAddr = Program.game_state_resolver["game_state_players"].address;
+                        int player_count = Program.memory.ReadInt(playerBaseAddr + 0x3C);
+
+                        Console.WriteLine($"DEBUG game_ending: playerBaseAddr=0x{playerBaseAddr:X}, player_count={player_count}");
+
+                        if (player_count == 0)
+                        {
+                            Console.WriteLine($"WARNING: player_count is 0! No player data will be captured.");
+                        }
 
                         real_time_cache.Clear();
                         for (int i = 0; i < player_count; i++)
@@ -732,12 +739,8 @@ namespace xemuh2stats
             long tagsAddr = Program.exec_resolver["tags"].address;
             UpdateHookStatus($"Step 5c: Using {translationMethod} mapping (tags@0x{tagsAddr:X}={test_tags_value:X})");
 
-            var game_state_players_addr = Program.qmp.Translate(Program.memory.ReadUInt(Program.exec_resolver["players"].address));
-            var game_state_objects_addr = Program.qmp.Translate(Program.memory.ReadUInt(Program.exec_resolver["objects"].address));
-            var game_engine_addr = Program.qmp.Translate(Program.memory.ReadUInt(Program.exec_resolver["game_engine_globals"].address));
+            // First, wait for tags (game_state_offset) to become non-zero
             var game_state_offset = Program.memory.ReadUInt(Program.exec_resolver["tags"].address);
-
-            Console.WriteLine($"DEBUG: game_state_offset (tags value) = 0x{game_state_offset:X}");
 
             UpdateHookStatus($"Step 5d: Waiting for game to load... (tags=0x{game_state_offset:X})");
 
@@ -765,7 +768,64 @@ namespace xemuh2stats
                 }
             }
 
-            UpdateHookStatus("Step 5e: Finalizing game state addresses...");
+            // NOW read the pointers AFTER game is loaded (tags is non-zero)
+            UpdateHookStatus("Step 5e: Reading game state pointers...");
+
+            var players_ptr = Program.memory.ReadUInt(Program.exec_resolver["players"].address);
+            var objects_ptr = Program.memory.ReadUInt(Program.exec_resolver["objects"].address);
+            var game_engine_ptr = Program.memory.ReadUInt(Program.exec_resolver["game_engine_globals"].address);
+
+            Console.WriteLine($"DEBUG: Raw pointers from memory (AFTER game loaded):");
+            Console.WriteLine($"  players_ptr = 0x{players_ptr:X} (from exec_resolver['players'] @ 0x{Program.exec_resolver["players"].address:X})");
+            Console.WriteLine($"  objects_ptr = 0x{objects_ptr:X}");
+            Console.WriteLine($"  game_engine_ptr = 0x{game_engine_ptr:X}");
+            Console.WriteLine($"  game_state_offset (tags value) = 0x{game_state_offset:X}");
+
+            // Wait for players_ptr to become non-zero (might need additional time)
+            waitAttempts = 0;
+            while (players_ptr == 0 && waitAttempts < 100) // Wait up to 10 seconds for players pointer
+            {
+                System.Threading.Thread.Sleep(100);
+                Application.DoEvents();
+                players_ptr = Program.memory.ReadUInt(Program.exec_resolver["players"].address);
+                waitAttempts++;
+                if (waitAttempts % 20 == 0)
+                {
+                    Console.WriteLine($"DEBUG: Waiting for players_ptr... attempt {waitAttempts}, value=0x{players_ptr:X}");
+                }
+            }
+
+            if (players_ptr == 0)
+            {
+                Console.WriteLine($"WARNING: players_ptr is still 0 after waiting! Player data may not be available.");
+            }
+
+            // Now translate the pointers
+            ulong game_state_players_addr = 0;
+            ulong game_state_objects_addr = 0;
+            ulong game_engine_addr = 0;
+
+            if (players_ptr != 0)
+            {
+                game_state_players_addr = Program.qmp.Translate(players_ptr);
+                Console.WriteLine($"DEBUG: game_state_players_addr translated = 0x{game_state_players_addr:X}");
+            }
+            else
+            {
+                Console.WriteLine($"WARNING: players_ptr is 0! Player data will not be available.");
+            }
+
+            if (objects_ptr != 0)
+            {
+                game_state_objects_addr = Program.qmp.Translate(objects_ptr);
+            }
+
+            if (game_engine_ptr != 0)
+            {
+                game_engine_addr = Program.qmp.Translate(game_engine_ptr);
+            }
+
+            UpdateHookStatus("Step 5f: Finalizing game state addresses...");
             var game_state_tags_addr = Program.qmp.Translate(game_state_offset);
 
             Program.game_state_resolver["game_state_players"].address = (long) game_state_players_addr;
@@ -773,6 +833,34 @@ namespace xemuh2stats
             Program.game_state_resolver["game_state_tags"].address = (long) game_state_tags_addr;
             Program.game_state_resolver["game_engine"].address = (long) game_engine_addr;
             Program.game_state_resolver["game_ending"].address = (long)game_state_players_addr - 0x1E8;
+
+            Console.WriteLine($"DEBUG: Final game_state_resolver addresses:");
+            Console.WriteLine($"  game_state_players = 0x{game_state_players_addr:X}");
+            Console.WriteLine($"  game_state_objects = 0x{game_state_objects_addr:X}");
+            Console.WriteLine($"  game_state_tags = 0x{game_state_tags_addr:X}");
+            Console.WriteLine($"  game_ending = 0x{(game_state_players_addr - 0x1E8):X}");
+
+            // Verify we can read player count
+            if (game_state_players_addr != 0)
+            {
+                int testPlayerCount = Program.memory.ReadInt((long)game_state_players_addr + 0x3C);
+                Console.WriteLine($"DEBUG: Initial player_count read = {testPlayerCount}");
+                if (testPlayerCount == 0)
+                {
+                    Console.WriteLine($"NOTE: player_count is 0 - this is normal in lobby. Will populate when game starts.");
+                }
+            }
+            else
+            {
+                Console.WriteLine($"ERROR: game_state_players_addr is 0! Player data will NOT work!");
+                MessageBox.Show("Warning: Player data address could not be resolved.\n\n" +
+                    "The game hook is partially working (variant/map info available) but player stats will be empty.\n\n" +
+                    "This might be a timing issue - try:\n" +
+                    "1. Make sure a game is in progress or recently ended\n" +
+                    "2. Restart XEMU and try again\n" +
+                    "3. Check the console output for detailed debug info",
+                    "Player Data Warning", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
 
             // Add tabs only if they don't already exist
             if (!main_tab_control.TabPages.Contains(players_tab_page))
