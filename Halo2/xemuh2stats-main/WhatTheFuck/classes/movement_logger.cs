@@ -96,6 +96,7 @@ namespace WhatTheFuck.classes
         private static bool _isLogging = false;
         private static DateTime _gameStartTime;
         private static int _gameStartTick = 0;
+        private static string _mapName = "";
 
         /// <summary>
         /// Start logging player movements for a new game
@@ -106,6 +107,15 @@ namespace WhatTheFuck.classes
             _isLogging = true;
             _gameStartTime = DateTime.Now;
             _gameStartTick = 0;
+
+            // Capture map info
+            _mapName = "";
+            try
+            {
+                var variant = Program.variant_details_cache;
+                _mapName = variant.map_name ?? "";
+            }
+            catch { }
 
             // Initialize player data for all current players
             int playerCount = Program.memory.ReadInt(Program.game_state_resolver["game_state_players"].address + 0x3C);
@@ -268,7 +278,7 @@ namespace WhatTheFuck.classes
             {
                 // Write header for player movements (emblem, colors, position, look direction, and actions)
                 // Note: Xbox/Machine identifiers removed for privacy
-                writer.WriteLine("PlayerName,Team," +
+                writer.WriteLine("MapName,PlayerName,Team," +
                     "EmblemForeground,EmblemBackground,PrimaryColor,SecondaryColor,TertiaryColor,QuaternaryColor," +
                     "Timestamp,GameTimeMs,X,Y,Z,FacingYaw,FacingPitch," +
                     "IsCrouching,IsAirborne,CurrentWeapon");
@@ -281,6 +291,7 @@ namespace WhatTheFuck.classes
                     foreach (var record in playerData.MovementRecords)
                     {
                         writer.WriteLine(
+                            $"{EscapeCsvField(_mapName)}," +
                             $"{EscapeCsvField(playerData.PlayerName)}," +
                             $"{playerData.Team}," +
                             $"{playerData.EmblemForeground}," +
