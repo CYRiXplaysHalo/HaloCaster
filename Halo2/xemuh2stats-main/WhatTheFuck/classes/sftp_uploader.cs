@@ -67,7 +67,7 @@ namespace xemuh2stats.classes
                 config.set(KEY_PUBLIC_PATH, "/home/carnagereport/stats/public");
                 config.set(KEY_PRIVATE_PATH, "/home/carnagereport/stats/private");
                 config.set(KEY_THEATER_PATH, "/home/carnagereport/stats/theater");
-                config.set(KEY_WEBHOOK_URL, "http://104.207.143.249:8080/webhook/game");
+                config.set(KEY_WEBHOOK_URL, "http://104.207.143.249:8081/webhook/game");
                 config.set(KEY_SNAPSHOT, "");
                 config.set(KEY_OVERLAY_HOST, "104.207.143.249");
                 config.set(KEY_OVERLAY_PORT, "3333");
