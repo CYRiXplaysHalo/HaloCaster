@@ -10,6 +10,7 @@ using WhatTheFuck.classes.websocket;
 using WhatTheFuck.extensions;
 using WhatTheFuck.objects;
 using xemuh2stats;
+using xemuh2stats.classes;
 using xemuh2stats.enums;
 using xemuh2stats.objects;
 
