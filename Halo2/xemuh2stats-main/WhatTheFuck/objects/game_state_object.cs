@@ -59,6 +59,15 @@ namespace WhatTheFuck.objects
             Vector3 result =
                 Program.memory.ReadStruct<Vector3>(unit_addr + 0x30);
 
+            // Validate position - Halo 2 map coordinates are typically within -500 to 500 range
+            // If values are way outside this range, the address is likely invalid
+            if (float.IsNaN(result.X) || float.IsNaN(result.Y) || float.IsNaN(result.Z) ||
+                float.IsInfinity(result.X) || float.IsInfinity(result.Y) || float.IsInfinity(result.Z) ||
+                Math.Abs(result.X) > 10000f || Math.Abs(result.Y) > 10000f || Math.Abs(result.Z) > 10000f)
+            {
+                return Vector3.Zero;
+            }
+
             return result;
 
         }
@@ -188,6 +197,15 @@ namespace WhatTheFuck.objects
 
             // Velocity is at offset 0x68 in the object structure
             Vector3 velocity = Program.memory.ReadStruct<Vector3>(unit_addr + 0x68);
+
+            // Validate velocity - should be reasonable game values
+            if (float.IsNaN(velocity.X) || float.IsNaN(velocity.Y) || float.IsNaN(velocity.Z) ||
+                float.IsInfinity(velocity.X) || float.IsInfinity(velocity.Y) || float.IsInfinity(velocity.Z) ||
+                Math.Abs(velocity.X) > 100f || Math.Abs(velocity.Y) > 100f || Math.Abs(velocity.Z) > 100f)
+            {
+                return Vector3.Zero;
+            }
+
             return velocity;
         }
 
@@ -446,18 +464,23 @@ namespace WhatTheFuck.objects
                 // Crouch blend (0 = standing, 1 = crouched)
                 float crouchBlend = Program.memory.ReadFloat(unit_addr + 0x4AC);
                 // Validate crouch blend
-                if (float.IsNaN(crouchBlend) || float.IsInfinity(crouchBlend) || crouchBlend < 0f)
+                if (float.IsNaN(crouchBlend) || float.IsInfinity(crouchBlend) || crouchBlend < 0f || crouchBlend > 1f)
                     crouchBlend = 0f;
                 bool isCrouching = crouchBlend > 0.5f;
 
                 // Airborne ticks
                 short airborneTicks = Program.memory.ReadShort(unit_addr + 0x11E);
+                // Validate airborne ticks
+                if (airborneTicks < 0 || airborneTicks > 10000)
+                    airborneTicks = 0;
                 bool isAirborne = airborneTicks > 0;
 
                 // Velocity
                 Vector3 velocity = Program.memory.ReadStruct<Vector3>(unit_addr + 0x68);
-                // Validate velocity
-                if (float.IsNaN(velocity.X) || float.IsNaN(velocity.Y) || float.IsNaN(velocity.Z))
+                // Validate velocity - reject garbage values
+                if (float.IsNaN(velocity.X) || float.IsNaN(velocity.Y) || float.IsNaN(velocity.Z) ||
+                    float.IsInfinity(velocity.X) || float.IsInfinity(velocity.Y) || float.IsInfinity(velocity.Z) ||
+                    Math.Abs(velocity.X) > 100f || Math.Abs(velocity.Y) > 100f || Math.Abs(velocity.Z) > 100f)
                     velocity = Vector3.Zero;
 
                 // Weapon slot
