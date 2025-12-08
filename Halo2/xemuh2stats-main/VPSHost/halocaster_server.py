@@ -12,7 +12,7 @@ games = {}
 next_slot = 1
 
 # Path to populate_stats.py - adjust if needed
-POPULATE_STATS_PATH = '/home/carnagereport/stats/populate_stats.py'
+POPULATE_STATS_PATH = '/home/carnagereport/CarnageReport.com/populate_stats.py'
 
 @app.route('/webhook/register', methods=['POST'])
 def register():
