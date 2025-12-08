@@ -339,8 +339,14 @@ namespace WhatTheFuck.classes
             var gameStatePlayer = game_state_player.get(playerIndex);
             string playerName = game_state_player.name(playerIndex);
 
-            // Skip invalid players (but NOT dead players - they have unit_index == MaxValue)
-            if (string.IsNullOrWhiteSpace(playerName)) return null;
+            // Skip invalid players - clean up the name and check properly
+            if (string.IsNullOrEmpty(playerName)) return null;
+
+            // Trim null characters and whitespace
+            playerName = playerName.Trim('\0', ' ', '\t', '\n', '\r');
+
+            // Skip if name is empty after trimming or contains only invalid chars
+            if (string.IsNullOrWhiteSpace(playerName) || playerName.Length == 0) return null;
             if (gameStatePlayer.identifier == 0) return null; // Skip players with no identifier
 
             // Player is dead when unit_index is invalid (MaxValue)
