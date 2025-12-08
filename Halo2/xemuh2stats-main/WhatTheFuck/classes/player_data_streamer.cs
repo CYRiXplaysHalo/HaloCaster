@@ -383,6 +383,12 @@ namespace WhatTheFuck.classes
             // Get position (may be zero if dead, but still output the row)
             Vector3 position = isDead ? Vector3.Zero : game_state_object.get_object_position(gameStatePlayer.unit_index);
 
+            // Debug: Log position issues
+            if (!isDead && position == Vector3.Zero && _debugOutput)
+            {
+                Console.WriteLine($"[DEBUG] Player {playerName} unit_index=0x{gameStatePlayer.unit_index:X8} returned zero position");
+            }
+
             // Get facing angles with head bob filtering
             float yaw = 0, pitch = 0;
             if (!isDead)
