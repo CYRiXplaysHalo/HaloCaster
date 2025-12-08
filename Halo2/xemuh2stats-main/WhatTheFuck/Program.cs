@@ -14,6 +14,9 @@ namespace xemuh2stats
 {
     internal static class Program
     {
+        [DllImport("kernel32.dll")]
+        static extern bool AllocConsole();
+
         public static MemoryHandler memory;
         // public static long game_state_address; // Unused
         public static offset_resolver game_state_resolver = new offset_resolver();
@@ -28,6 +31,10 @@ namespace xemuh2stats
         [STAThread]
         static void Main()
         {
+            // Allocate a console window for debug output
+            AllocConsole();
+            Console.WriteLine("=== HaloCaster Debug Console ===");
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             //object_formatter.register_type("weapon_stats", typeof(weapon_stat.s_weapon_stat));
