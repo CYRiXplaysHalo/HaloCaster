@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
+using WhatTheFuck.classes;
 
 namespace xemuh2stats.classes
 {
@@ -12,10 +13,12 @@ namespace xemuh2stats.classes
     /// </summary>
     public static class webhook_sender
     {
+        private const string CONFIG_NAME = "config";
+        private const string KEY_WEBHOOK_URL = "webhook_url";
+
         private static readonly HttpClient httpClient = new HttpClient();
-        private static string webhookUrl = null;
-        private static readonly string configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webhook_config.txt");
         private static readonly string logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "stats_export.log");
+        private static configuration_collection _configs;
 
         static webhook_sender()
         {
@@ -23,31 +26,23 @@ namespace xemuh2stats.classes
         }
 
         /// <summary>
-        /// Loads the webhook URL from the configuration file.
+        /// Initializes the webhook sender with the configuration collection.
         /// </summary>
-        private static void LoadConfig()
+        public static void initialize(configuration_collection configs)
         {
-            try
-            {
-                if (File.Exists(configPath))
-                {
-                    webhookUrl = File.ReadAllText(configPath).Trim();
-                    if (string.IsNullOrWhiteSpace(webhookUrl))
-                    {
-                        webhookUrl = null;
-                        Log("Webhook config file is empty. Webhook notifications disabled.");
-                    }
-                }
-                else
-                {
-                    Log($"Webhook config file not found at {configPath}. Webhook notifications disabled.");
-                }
-            }
-            catch (Exception ex)
-            {
-                Log($"Error loading webhook config: {ex.Message}");
-                webhookUrl = null;
-            }
+            _configs = configs;
+        }
+
+        /// <summary>
+        /// Gets the webhook URL from config.json.
+        /// </summary>
+        private static string GetWebhookUrl()
+        {
+            var config = _configs?[CONFIG_NAME];
+            if (config == null) return null;
+
+            string url = config.get(KEY_WEBHOOK_URL, "");
+            return string.IsNullOrWhiteSpace(url) ? null : url;
         }
 
         /// <summary>
@@ -83,22 +78,20 @@ namespace xemuh2stats.classes
             // Always log the export
             Log($"Stats exported: {filename}.xlsx | Players: {playerCount} | Map: {mapName} | GameType: {gameType}");
 
-            // Reload config each time to pick up any changes
-            LoadConfig();
-
+            string webhookUrl = GetWebhookUrl();
             if (string.IsNullOrEmpty(webhookUrl))
             {
                 return;
             }
 
             // Fire and forget the webhook - don't block the main thread
-            Task.Run(() => SendWebhookAsync(filename, playerCount, mapName, gameType, playerNames));
+            Task.Run(() => SendWebhookAsync(webhookUrl, filename, playerCount, mapName, gameType, playerNames));
         }
 
         /// <summary>
         /// Sends the HTTP POST request to the configured webhook endpoint.
         /// </summary>
-        private static async Task SendWebhookAsync(string filename, int playerCount, string mapName, string gameType, string[] playerNames)
+        private static async Task SendWebhookAsync(string webhookUrl, string filename, int playerCount, string mapName, string gameType, string[] playerNames)
         {
             try
             {
@@ -153,11 +146,10 @@ namespace xemuh2stats.classes
         /// <returns>True if the webhook was sent successfully, false otherwise.</returns>
         public static async Task<bool> TestWebhookAsync()
         {
-            LoadConfig();
-
+            string webhookUrl = GetWebhookUrl();
             if (string.IsNullOrEmpty(webhookUrl))
             {
-                Log("Cannot test webhook: No webhook URL configured.");
+                Log("Cannot test webhook: No webhook URL configured in config.json.");
                 return false;
             }
 

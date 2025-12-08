@@ -56,6 +56,9 @@ namespace xemuh2stats
             // Initialize SFTP uploader with configuration
             sftp_uploader.initialize(configurations);
 
+            // Initialize webhook sender with configuration
+            webhook_sender.initialize(configurations);
+
             Application.Run(new Form1());
         }
     }
