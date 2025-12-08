@@ -55,9 +55,6 @@ namespace xemuh2stats.classes
         {
             _configs = configs;
 
-            // Always detect public IP on startup
-            _currentPublicIp = get_public_ip();
-
             // Create default config if it doesn't exist
             if (_configs[CONFIG_NAME] == null)
             {
@@ -72,19 +69,13 @@ namespace xemuh2stats.classes
                 config.set(KEY_THEATER_PATH, "/home/carnagereport/stats/theater");
                 config.set(KEY_WEBHOOK_URL, "http://104.207.143.249:8080/webhook/game");
                 config.set(KEY_SNAPSHOT, "");
-                config.set(KEY_OVERLAY_HOST, _currentPublicIp);
+                config.set(KEY_OVERLAY_HOST, "104.207.143.249");
                 config.set(KEY_OVERLAY_PORT, "3333");
                 config.set(KEY_VPS_HOST, "104.207.143.249");
                 config.set(KEY_VPS_PORT, "8081");
                 config.save();
             }
-            else
-            {
-                // Always update overlay_host with current public IP
-                var config = _configs[CONFIG_NAME];
-                config.set(KEY_OVERLAY_HOST, _currentPublicIp);
-                config.save();
-            }
+            // Do NOT overwrite overlay_host - use what's in config
 
             // Register this HaloCaster instance with the VPS
             register_with_vps();
@@ -100,6 +91,7 @@ namespace xemuh2stats.classes
 
             string vpsHost = config.get(KEY_VPS_HOST, "104.207.143.249");
             string vpsPort = config.get(KEY_VPS_PORT, "8081");
+            string overlayHost = config.get(KEY_OVERLAY_HOST, "104.207.143.249");
             string overlayPort = config.get(KEY_OVERLAY_PORT, "3333");
 
             Task.Run(async () =>
@@ -108,7 +100,7 @@ namespace xemuh2stats.classes
                 {
                     string registerUrl = $"http://{vpsHost}:{vpsPort}/webhook/register";
                     var content = new StringContent(
-                        $"{{\"host\":\"{_currentPublicIp}\",\"port\":\"{overlayPort}\"}}",
+                        $"{{\"host\":\"{overlayHost}\",\"port\":\"{overlayPort}\"}}",
                         System.Text.Encoding.UTF8,
                         "application/json"
                     );
@@ -116,16 +108,16 @@ namespace xemuh2stats.classes
                     var response = await _httpClient.PostAsync(registerUrl, content);
                     if (response.IsSuccessStatusCode)
                     {
-                        Console.WriteLine($"Registered with VPS: {_currentPublicIp}:{overlayPort}");
+                        Console.WriteLine($"[SFTP] Registered with VPS: {overlayHost}:{overlayPort}");
                     }
                     else
                     {
-                        Console.WriteLine($"VPS registration failed: {response.StatusCode}");
+                        Console.WriteLine($"[SFTP] VPS registration failed: {response.StatusCode}");
                     }
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"VPS registration error: {ex.Message}");
+                    Console.WriteLine($"[SFTP] VPS registration error: {ex.Message}");
                 }
             });
         }
@@ -170,16 +162,18 @@ namespace xemuh2stats.classes
 
         public static void upload_stats(string statsFilePath, string identityFilePath)
         {
+            Console.WriteLine("[SFTP] upload_stats called");
+
             if (!is_enabled())
             {
-                Console.WriteLine("SFTP upload is disabled");
+                Console.WriteLine("[SFTP] Upload is disabled in config");
                 return;
             }
 
             var config = _configs[CONFIG_NAME];
             if (config == null)
             {
-                Console.WriteLine("SFTP configuration not found");
+                Console.WriteLine("[SFTP] Configuration not found");
                 return;
             }
 
@@ -193,9 +187,11 @@ namespace xemuh2stats.classes
 
             if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(username))
             {
-                Console.WriteLine("SFTP host or username not configured");
+                Console.WriteLine("[SFTP] Host or username not configured");
                 return;
             }
+
+            Console.WriteLine($"[SFTP] Starting upload to {host}:{port} as {username}");
 
             // Run upload in background to not block UI
             Task.Run(async () =>
@@ -205,7 +201,7 @@ namespace xemuh2stats.classes
                     using (var client = new SftpClient(host, port, username, password))
                     {
                         client.Connect();
-                        Console.WriteLine($"SFTP connected to {host}");
+                        Console.WriteLine($"[SFTP] Connected to {host}");
 
                         // Upload stats file to public directory
                         if (!string.IsNullOrEmpty(statsFilePath) && File.Exists(statsFilePath))
@@ -214,8 +210,12 @@ namespace xemuh2stats.classes
                             using (var fileStream = File.OpenRead(statsFilePath))
                             {
                                 client.UploadFile(fileStream, remoteStatsPath, true);
-                                Console.WriteLine($"Uploaded stats to: {remoteStatsPath}");
+                                Console.WriteLine($"[SFTP] Uploaded stats to: {remoteStatsPath}");
                             }
+                        }
+                        else
+                        {
+                            Console.WriteLine($"[SFTP] Stats file not found: {statsFilePath}");
                         }
 
                         // Upload identity file to private directory
@@ -225,23 +225,32 @@ namespace xemuh2stats.classes
                             using (var fileStream = File.OpenRead(identityFilePath))
                             {
                                 client.UploadFile(fileStream, remoteIdentityPath, true);
-                                Console.WriteLine($"Uploaded identity to: {remoteIdentityPath}");
+                                Console.WriteLine($"[SFTP] Uploaded identity to: {remoteIdentityPath}");
                             }
+                        }
+                        else
+                        {
+                            Console.WriteLine($"[SFTP] Identity file not found: {identityFilePath}");
                         }
 
                         client.Disconnect();
-                        Console.WriteLine("SFTP upload complete");
+                        Console.WriteLine("[SFTP] Upload complete!");
                     }
 
                     // Send webhook notification after successful upload
                     if (!string.IsNullOrWhiteSpace(webhookUrl))
                     {
+                        Console.WriteLine($"[SFTP] Sending webhook to: {webhookUrl}");
                         await send_webhook(webhookUrl);
+                    }
+                    else
+                    {
+                        Console.WriteLine("[SFTP] No webhook URL configured");
                     }
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"SFTP upload error: {ex.Message}");
+                    Console.WriteLine($"[SFTP] Upload error: {ex.Message}");
                 }
             });
         }
@@ -315,16 +324,16 @@ namespace xemuh2stats.classes
                 var response = await _httpClient.PostAsync(webhookUrl, null);
                 if (response.IsSuccessStatusCode)
                 {
-                    Console.WriteLine($"Webhook sent successfully to: {webhookUrl}");
+                    Console.WriteLine($"[SFTP] Webhook sent successfully to: {webhookUrl}");
                 }
                 else
                 {
-                    Console.WriteLine($"Webhook failed with status: {response.StatusCode}");
+                    Console.WriteLine($"[SFTP] Webhook failed with status: {response.StatusCode}");
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Webhook error: {ex.Message}");
+                Console.WriteLine($"[SFTP] Webhook error: {ex.Message}");
             }
         }
     }
