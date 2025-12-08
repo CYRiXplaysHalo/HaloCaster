@@ -1159,6 +1159,9 @@ namespace xemuh2stats
             // Stop the player data streamer
             player_data_streamer.stop_server();
 
+            // Stop the websocket server to release the port
+            websocket_communicator.stop();
+
             if(xemu_proccess?.HasExited == false)
                 xemu_proccess.Kill();
         }
