@@ -91,6 +91,6 @@ def get_game(slot):
     return jsonify({'error': 'not found'}), 404
 
 if __name__ == '__main__':
-    print("[SERVER] HaloCaster webhook server starting on port 8081")
+    print("[SERVER] HaloCaster webhook server starting on port 8085")
     print(f"[SERVER] populate_stats.py path: {POPULATE_STATS_PATH}")
-    app.run(host='0.0.0.0', port=8081)
+    app.run(host='0.0.0.0', port=8085)
