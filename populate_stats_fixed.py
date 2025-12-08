@@ -347,30 +347,104 @@ def load_rankhistory():
 
 def load_active_matches():
     """
-    Load active_matches.json which contains info about currently active matches from the Discord bot.
+    Load active matches from playlist-specific match files.
 
-    Expected format:
+    Checks playlists.json to find available playlists, then looks for
+    {playlist_slug}_matches.json files to find active matches.
+
+    Bot format in {playlist}_matches.json:
     {
-        "active_match": {
-            "playlist": "MLG 4v4",  // or "Double Team", "Head to Head", "Team Hardcore"
-            "start_time": "2025-11-28T20:00:00",
-            "red_team": ["player1", "player2", ...],  // in-game names
-            "blue_team": ["player1", "player2", ...],
-            "discord_ids": {
-                "red": [user_id1, user_id2, ...],
-                "blue": [user_id1, user_id2, ...]
-            }
-        }
+        "active_matches": [{
+            "playlist": "head_to_head",
+            "playlist_name": "Head to Head",
+            "team1": {"player_names": ["player1"]},
+            "team2": {"player_names": ["player2"]},
+            "result": "STARTED"
+        }]
     }
 
-    Returns None if no active match or file doesn't exist.
+    Returns normalized format or None if no active match.
     """
+    # First try the legacy active_matches.json format
     try:
         with open(ACTIVE_MATCHES_FILE, 'r') as f:
             data = json.load(f)
-            return data.get('active_match')
+            if data.get('active_match'):
+                return data.get('active_match')
     except:
-        return None
+        pass
+
+    # Load playlists.json to find all playlist files to check
+    playlist_files_to_check = []
+    try:
+        with open(PLAYLISTS_FILE, 'r') as f:
+            playlists_data = json.load(f)
+            # playlists.json might be a list or dict of playlists
+            if isinstance(playlists_data, list):
+                for pl in playlists_data:
+                    if isinstance(pl, dict):
+                        slug = pl.get('slug') or pl.get('name', '').lower().replace(' ', '_')
+                    else:
+                        slug = str(pl).lower().replace(' ', '_')
+                    playlist_files_to_check.append(f"{slug}_matches.json")
+            elif isinstance(playlists_data, dict):
+                for key, pl in playlists_data.items():
+                    if isinstance(pl, dict):
+                        slug = pl.get('slug') or key.lower().replace(' ', '_')
+                    else:
+                        slug = key.lower().replace(' ', '_')
+                    playlist_files_to_check.append(f"{slug}_matches.json")
+    except:
+        pass
+
+    # Also check common playlist files directly
+    common_files = [
+        'head_to_head_matches.json',
+        'double_team_matches.json',
+        'mlg_4v4_matches.json',
+        'team_hardcore_matches.json',
+        'ranked_mlg_4v4_matches.json'
+    ]
+    for f in common_files:
+        if f not in playlist_files_to_check:
+            playlist_files_to_check.append(f)
+
+    # Check each playlist file for active matches
+    for match_file in playlist_files_to_check:
+        try:
+            with open(match_file, 'r') as f:
+                data = json.load(f)
+                active_matches = data.get('active_matches', [])
+
+                for match in active_matches:
+                    # Only consider matches that are STARTED (not completed)
+                    if match.get('result') == 'STARTED':
+                        # Normalize to expected format
+                        playlist_name = match.get('playlist_name') or match.get('playlist', '')
+                        # Convert snake_case to Title Case if needed
+                        if '_' in playlist_name:
+                            playlist_name = playlist_name.replace('_', ' ').title()
+
+                        # Get player names from team1/team2 structure
+                        team1 = match.get('team1', {})
+                        team2 = match.get('team2', {})
+                        team1_players = team1.get('player_names', [])
+                        team2_players = team2.get('player_names', [])
+
+                        return {
+                            'playlist': playlist_name,
+                            'start_time': match.get('start_time'),
+                            'red_team': team1_players,
+                            'blue_team': team2_players,
+                            'discord_ids': {
+                                'red': team1.get('player_ids', []),
+                                'blue': team2.get('player_ids', [])
+                            }
+                        }
+        except:
+            continue
+
+    return None
 
 def load_manual_playlists():
     """
