@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using xemuh2stats;
 using xemuh2stats.objects;
 
 namespace WhatTheFuck.classes
