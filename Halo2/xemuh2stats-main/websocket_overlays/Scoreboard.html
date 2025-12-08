@@ -166,6 +166,11 @@
                 display: none;
             }
 
+            /* Hide scoreboard until data arrives (for clean chromakey) */
+            #scoreboard-container.no-data {
+                display: none;
+            }
+
             /* Game selector styles */
             #game-selector {
                 position: fixed;
@@ -262,7 +267,7 @@
             </ul>
         </div>
 
-        <div id="scoreboard-container">
+        <div id="scoreboard-container" class="no-data">
             <!-- Red Team Header (hidden until data exists) -->
             <div class="team-header red" id="red-team-header" style="display:none;">
                 <span class="team-name" id="red-team-name">Red Team</span>
@@ -481,6 +486,8 @@
             }
 
             function renderScoreboard() {
+                const container = document.getElementById('scoreboard-container');
+
                 // Determine if scores should be displayed as time
                 const gameType = redTeamData?.game_type || blueTeamData?.game_type;
                 const useTimeFormat = isTimeBasedGameType(gameType);
@@ -507,8 +514,9 @@
                 const teamGap = document.getElementById('team-gap');
                 const playersSection = document.getElementById('players-section');
 
-                // If no valid players at all, hide everything
+                // If no valid players at all, hide everything (for clean chromakey)
                 if (!hasRedPlayers && !hasBluePlayers) {
+                    container.classList.add('no-data');
                     redHeader.style.display = 'none';
                     blueHeader.style.display = 'none';
                     teamGap.style.display = 'none';
@@ -516,6 +524,9 @@
                     playerRowCache.clear();
                     return;
                 }
+
+                // Show container when we have data
+                container.classList.remove('no-data');
 
                 // Show/hide team headers based on whether they have players
                 redHeader.style.display = hasRedPlayers ? 'flex' : 'none';

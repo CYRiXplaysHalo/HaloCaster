@@ -166,6 +166,11 @@
                 display: none;
             }
 
+            /* Hide scoreboard until data arrives (for clean chromakey) */
+            #scoreboard-container.no-data {
+                display: none;
+            }
+
             /* Game selector styles */
             #game-selector {
                 position: fixed;
@@ -262,7 +267,7 @@
             </ul>
         </div>
 
-        <div id="scoreboard-container">
+        <div id="scoreboard-container" class="no-data">
             <!-- Red Team Header -->
             <div class="team-header red">
                 <span class="team-name" id="red-team-name">Red Team</span>
@@ -390,13 +395,14 @@
                 if (updateInterval) clearInterval(updateInterval);
                 client.disconnect();
 
-                // Clear scoreboard
+                // Clear scoreboard and hide until new data arrives
                 redTeamData = null;
                 blueTeamData = null;
                 playerRowCache.clear();
                 document.getElementById('players-section').innerHTML = '';
                 document.getElementById('red-team-score').textContent = '0';
                 document.getElementById('blue-team-score').textContent = '0';
+                document.getElementById('scoreboard-container').classList.add('no-data');
 
                 // Create new client and reconnect
                 client = new websocket_client();
@@ -462,6 +468,21 @@
             }
 
             function renderScoreboard() {
+                const container = document.getElementById('scoreboard-container');
+
+                // Check if we have any players to show
+                const redPlayers = redTeamData?.players || [];
+                const bluePlayers = blueTeamData?.players || [];
+                const hasPlayers = redPlayers.length > 0 || bluePlayers.length > 0;
+
+                // Show/hide scoreboard based on data presence (for clean chromakey)
+                if (hasPlayers) {
+                    container.classList.remove('no-data');
+                } else {
+                    container.classList.add('no-data');
+                    return; // Don't render anything if no players
+                }
+
                 // Determine if scores should be displayed as time
                 const gameType = redTeamData?.game_type || blueTeamData?.game_type;
                 const useTimeFormat = isTimeBasedGameType(gameType);
