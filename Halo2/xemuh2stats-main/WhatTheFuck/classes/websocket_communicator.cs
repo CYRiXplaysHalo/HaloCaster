@@ -670,6 +670,9 @@ namespace WhatTheFuck.classes
             {
                 _server.SendMessage(websocketClient, websocket_message_handlers.websocket_message_send_kill(killer, killerTeam, victim, victimTeam, weapon));
             }
+
+            // Push kill to VPS for remote viewers
+            sftp_uploader.push_kill_to_vps(killer, killerTeam, victim, victimTeam, weapon);
         }
 
         private static void _server_OnSendMessage(object sender, OnSendMessageHandler e)

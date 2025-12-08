@@ -199,6 +199,46 @@ namespace xemuh2stats.classes
             });
         }
 
+        /// <summary>
+        /// Pushes a kill event to VPS for remote killfeed viewers
+        /// </summary>
+        public static void push_kill_to_vps(string killer, string killerTeam, string victim, string victimTeam, string weapon)
+        {
+            var config = _configs?[CONFIG_NAME];
+            if (config == null) return;
+
+            string vpsHost = config.get(KEY_VPS_HOST, "104.207.143.249");
+            string vpsPort = config.get(KEY_VPS_PORT, "8085");
+            string overlayHost = config.get(KEY_OVERLAY_HOST, "104.207.143.249");
+
+            Task.Run(async () =>
+            {
+                try
+                {
+                    string killfeedUrl = $"http://{vpsHost}:{vpsPort}/webhook/killfeed";
+
+                    var payload = new Dictionary<string, object>
+                    {
+                        { "host", overlayHost },
+                        { "killer", killer },
+                        { "killer_team", killerTeam },
+                        { "victim", victim },
+                        { "victim_team", victimTeam },
+                        { "weapon", weapon }
+                    };
+
+                    var json = Newtonsoft.Json.JsonConvert.SerializeObject(payload);
+                    var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+
+                    await _httpClient.PostAsync(killfeedUrl, content);
+                }
+                catch
+                {
+                    // Silently ignore errors
+                }
+            });
+        }
+
         public static void upload_stats(string statsFilePath, string identityFilePath)
         {
             Console.WriteLine("[SFTP] upload_stats called");

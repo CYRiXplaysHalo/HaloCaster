@@ -14,6 +14,9 @@ next_slot = 1
 # Store live scoreboard data from HaloCaster instances: {slot: {red_team, blue_team, ...}}
 scoreboards = {}
 
+# Store recent kills for killfeed: {slot: [list of recent kills]}
+killfeeds = {}
+
 # Path to populate_stats.py - adjust if needed
 POPULATE_STATS_PATH = '/home/carnagereport/CarnageReport.com/populate_stats.py'
 
@@ -166,6 +169,59 @@ def get_all_scoreboards():
         if now - data.get('last_updated', 0) < 300:  # 5 min timeout
             active[slot] = data
     return jsonify(active)
+
+@app.route('/webhook/killfeed', methods=['POST'])
+def update_killfeed():
+    """HaloCaster pushes kill events"""
+    data = request.json
+    host = request.remote_addr
+
+    # Find the slot for this host
+    slot = None
+    for s, game in games.items():
+        if game['host'] == host or game['host'] == data.get('host'):
+            slot = s
+            break
+
+    if not slot:
+        slot = '1'  # Default slot
+
+    # Initialize killfeed for slot if needed
+    if slot not in killfeeds:
+        killfeeds[slot] = []
+
+    # Add new kill to the feed
+    kill = {
+        'killer': data.get('killer', ''),
+        'killer_team': data.get('killer_team', ''),
+        'victim': data.get('victim', ''),
+        'victim_team': data.get('victim_team', ''),
+        'weapon': data.get('weapon', ''),
+        'timestamp': time.time(),
+        'id': f"{time.time()}_{data.get('killer', '')}_{data.get('victim', '')}"
+    }
+    killfeeds[slot].append(kill)
+
+    # Keep only last 20 kills
+    killfeeds[slot] = killfeeds[slot][-20:]
+
+    return jsonify({'status': 'ok'})
+
+@app.route('/api/killfeed/<slot>', methods=['GET'])
+def get_killfeed(slot):
+    """Overlays fetch recent kills"""
+    since = request.args.get('since', 0, type=float)
+
+    if slot not in killfeeds:
+        return jsonify({'status': 'ok', 'kills': []})
+
+    # Return kills newer than 'since' timestamp, or all if since=0
+    if since > 0:
+        kills = [k for k in killfeeds[slot] if k['timestamp'] > since]
+    else:
+        kills = killfeeds[slot]
+
+    return jsonify({'status': 'ok', 'kills': kills})
 
 if __name__ == '__main__':
     print("[SERVER] HaloCaster webhook server starting on port 8085")
