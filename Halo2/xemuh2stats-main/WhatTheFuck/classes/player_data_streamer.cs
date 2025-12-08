@@ -14,27 +14,23 @@ using WhatTheFuck.objects;
 namespace WhatTheFuck.classes
 {
     /// <summary>
-    /// Full spectator mode - streams comprehensive player data over TCP (as server)
-    /// Theater Mode and other clients connect TO this server.
+    /// Full spectator mode - streams comprehensive player data over TCP (as client)
     /// </summary>
     public static class player_data_streamer
     {
-        // Server mode - we listen for incoming connections
-        private static TcpListener _tcpListener;
-        private static List<TcpClient> _connectedClients = new List<TcpClient>();
-        private static UdpClient _udpBroadcaster;
+        private static TcpClient _tcpClient;
+        private static NetworkStream _tcpStream;
+        private static UdpClient _udpClient;
         private static readonly object _sendLock = new object();
-        private static readonly object _clientLock = new object();
         private static bool _isRunning = false;
         private static bool _debugOutput = false;
-        private static Thread _acceptThread;
 
         // CSV file output
         private static StreamWriter _csvWriter;
         private static string _csvFilePath;
 
         // Configurable settings
-        private static string _bindIp = "0.0.0.0"; // Listen on all interfaces
+        private static string _targetIp = "127.0.0.1";
         private static int _port = 2222;
 
         // Debug output control
@@ -104,112 +100,91 @@ namespace WhatTheFuck.classes
             "Kills,Deaths,Assists," +
             "Event";
 
-        public static void set_bind_ip(string ip) => _bindIp = ip;
+        public static void set_bind_ip(string ip) => _targetIp = ip;
         public static void set_port(int port) => _port = port;
-        public static string get_bind_ip() => _bindIp;
+        public static string get_bind_ip() => _targetIp;
         public static int get_port() => _port;
 
-        public static void start_server() => start_server(_bindIp, _port);
+        public static void start_server() => start_server(_targetIp, _port);
 
-        public static void start_server(string bindIp, int port)
+        public static void start_server(string targetIp, int port)
         {
             if (_isRunning) return;
 
-            _bindIp = bindIp;
+            _targetIp = targetIp;
             _port = port;
             _previousStates.Clear();
+
+            // Always mark as running - streaming works locally even without a remote listener
             _isRunning = true;
 
-            try
-            {
-                // Start TCP server - listen on specified IP (0.0.0.0 for all interfaces)
-                IPAddress listenAddr = bindIp == "0.0.0.0" ? IPAddress.Any : IPAddress.Parse(bindIp);
-                _tcpListener = new TcpListener(listenAddr, port);
-                _tcpListener.Start();
-
-                // Start UDP broadcaster for multicast
-                _udpBroadcaster = new UdpClient();
-                _udpBroadcaster.EnableBroadcast = true;
-
-                Console.WriteLine($"[Telemetry] Server LISTENING on {bindIp}:{port} - Theater Mode can now connect!");
-
-                // Start background thread to accept connections
-                _acceptThread = new Thread(AcceptConnections);
-                _acceptThread.IsBackground = true;
-                _acceptThread.Start();
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[Telemetry] Failed to start server on {bindIp}:{port}: {ex.Message}");
-                _isRunning = false;
-            }
+            // Try to connect to remote listener (optional - will retry on each broadcast)
+            try_connect();
         }
 
         /// <summary>
-        /// Background thread that accepts incoming TCP connections
+        /// Attempt to connect to the remote listener. Called on start and retried during broadcast.
         /// </summary>
-        private static void AcceptConnections()
+        private static void try_connect()
         {
-            while (_isRunning && _tcpListener != null)
+            // Already connected
+            if (_tcpClient != null && _tcpClient.Connected) return;
+
+            try
             {
-                try
-                {
-                    if (_tcpListener.Pending())
-                    {
-                        TcpClient client = _tcpListener.AcceptTcpClient();
-                        lock (_clientLock)
-                        {
-                            _connectedClients.Add(client);
-                        }
+                // Clean up old connections
+                try { _tcpStream?.Close(); } catch { }
+                try { _tcpClient?.Close(); } catch { }
+                try { _udpClient?.Close(); } catch { }
 
-                        // Send header to new client
-                        try
-                        {
-                            var stream = client.GetStream();
-                            string header = CSV_HEADER + "\n";
-                            byte[] headerBytes = Encoding.UTF8.GetBytes(header);
-                            stream.Write(headerBytes, 0, headerBytes.Length);
-                        }
-                        catch { }
+                // Connect as TCP client to the receiver
+                _tcpClient = new TcpClient();
+                _tcpClient.Connect(_targetIp, _port);
+                _tcpStream = _tcpClient.GetStream();
 
-                        Console.WriteLine($"[Telemetry] Client connected! Total clients: {_connectedClients.Count}");
-                    }
-                    Thread.Sleep(100); // Check for new connections every 100ms
-                }
-                catch (Exception ex)
-                {
-                    if (_isRunning)
-                        Console.WriteLine($"[Telemetry] Accept error: {ex.Message}");
-                }
+                // Also set up UDP for broadcast
+                _udpClient = new UdpClient();
+                _udpClient.Connect(_targetIp, _port);
+
+                // Send CSV header on connection
+                string header = CSV_HEADER + "\n";
+                byte[] headerBytes = Encoding.UTF8.GetBytes(header);
+                _tcpStream.Write(headerBytes, 0, headerBytes.Length);
+                _udpClient.Send(headerBytes, headerBytes.Length);
+
+                Console.WriteLine($"Telemetry client connected to {_targetIp}:{_port} (TCP + UDP)");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Telemetry connection pending (no listener at {_targetIp}:{_port}): {ex.Message}");
+                // Clean up on failure - will retry next broadcast
+                try { _tcpClient?.Close(); } catch { }
+                try { _udpClient?.Close(); } catch { }
+                _tcpClient = null;
+                _tcpStream = null;
+                _udpClient = null;
             }
         }
 
-        public static void start_server(int port) => start_server("0.0.0.0", port);
+        public static void start_server(int port) => start_server("127.0.0.1", port);
 
         public static void stop_server()
         {
             _isRunning = false;
             _previousStates.Clear();
 
-            // Stop listener
-            try { _tcpListener?.Stop(); } catch { }
-            _tcpListener = null;
-
-            // Close all connected clients
-            lock (_clientLock)
+            lock (_sendLock)
             {
-                foreach (var client in _connectedClients)
-                {
-                    try { client.Close(); } catch { }
-                }
-                _connectedClients.Clear();
+                try { _tcpStream?.Close(); } catch { }
+                try { _tcpClient?.Close(); } catch { }
+                try { _udpClient?.Close(); } catch { }
+                _tcpStream = null;
+                _tcpClient = null;
+                _udpClient = null;
             }
 
-            try { _udpBroadcaster?.Close(); } catch { }
-            _udpBroadcaster = null;
-
             stop_csv_logging();
-            Console.WriteLine("[Telemetry] Server stopped");
+            Console.WriteLine("Telemetry client disconnected");
         }
 
         public static void start_csv_logging(string timestamp)
@@ -255,11 +230,17 @@ namespace WhatTheFuck.classes
         public static string get_csv_path() => _csvFilePath;
 
         /// <summary>
-        /// Broadcast full spectator data for all players via TCP to all connected clients
+        /// Broadcast full spectator data for all players via TCP
         /// </summary>
         public static void broadcast_player_data()
         {
             if (!_isRunning) return;
+
+            // Try to connect/reconnect if not connected
+            if (_tcpClient == null || !_tcpClient.Connected)
+            {
+                try_connect();
+            }
 
             try
             {
@@ -303,50 +284,40 @@ namespace WhatTheFuck.classes
                         Console.WriteLine("========================");
                     }
 
-                    // Send to all connected TCP clients
-                    lock (_clientLock)
+                    // Send via TCP and UDP to the receiver
+                    lock (_sendLock)
                     {
-                        List<TcpClient> deadClients = new List<TcpClient>();
-
-                        foreach (var client in _connectedClients)
+                        // Send via TCP
+                        try
                         {
+                            if (_tcpClient != null && _tcpClient.Connected && _tcpStream != null)
+                            {
+                                _tcpStream.Write(dataBytes, 0, dataBytes.Length);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"TCP send error: {ex.Message}");
+                            // Try to reconnect
                             try
                             {
-                                if (client.Connected)
-                                {
-                                    var stream = client.GetStream();
-                                    stream.Write(dataBytes, 0, dataBytes.Length);
-                                }
-                                else
-                                {
-                                    deadClients.Add(client);
-                                }
+                                _tcpStream?.Close();
+                                _tcpClient?.Close();
+                                _tcpClient = new TcpClient();
+                                _tcpClient.Connect(_targetIp, _port);
+                                _tcpStream = _tcpClient.GetStream();
+                                Console.WriteLine("TCP reconnected");
                             }
-                            catch
-                            {
-                                deadClients.Add(client);
-                            }
+                            catch { }
                         }
 
-                        // Remove disconnected clients
-                        foreach (var dead in deadClients)
+                        // Also send via UDP
+                        try
                         {
-                            _connectedClients.Remove(dead);
-                            try { dead.Close(); } catch { }
-                            Console.WriteLine($"[Telemetry] Client disconnected. Remaining: {_connectedClients.Count}");
+                            _udpClient?.Send(dataBytes, dataBytes.Length);
                         }
+                        catch { }
                     }
-
-                    // Also broadcast via UDP (for multicast listeners)
-                    try
-                    {
-                        if (_udpBroadcaster != null)
-                        {
-                            IPEndPoint broadcastEp = new IPEndPoint(IPAddress.Broadcast, _port);
-                            _udpBroadcaster.Send(dataBytes, dataBytes.Length, broadcastEp);
-                        }
-                    }
-                    catch { }
 
                     // Write to CSV file (strip XboxId and MachineId columns for privacy)
                     if (_csvWriter != null)
@@ -655,29 +626,19 @@ namespace WhatTheFuck.classes
 
         public static bool is_running() => _isRunning;
 
-        public static bool is_connected()
-        {
-            lock (_clientLock)
-            {
-                return _connectedClients.Count > 0;
-            }
-        }
+        public static bool is_connected() => _tcpClient != null && _tcpClient.Connected;
 
         public static int get_client_count()
         {
-            lock (_clientLock)
-            {
-                return _connectedClients.Count;
-            }
+            // Returns 1 if connected to receiver, 0 otherwise
+            return is_connected() ? 1 : 0;
         }
 
         public static string get_connection_status()
         {
             if (!_isRunning) return "Stopped";
-            int clientCount = get_client_count();
-            if (clientCount > 0)
-                return $"Listening on port {_port} - {clientCount} client(s) connected";
-            return $"Listening on port {_port} - Waiting for clients...";
+            if (is_connected()) return $"Connected to {_targetIp}:{_port}";
+            return $"Streaming (no listener at {_targetIp}:{_port})";
         }
 
         /// <summary>
