@@ -1756,6 +1756,12 @@ def main():
         total_headshots = 0
 
         for player_name in player_names:
+            if player_name not in player_game_stats:
+                # Initialize if missing
+                player_game_stats[player_name] = {
+                    'kills': 0, 'deaths': 0, 'assists': 0,
+                    'games': 0, 'headshots': 0
+                }
             stats = player_game_stats[player_name]
             total_games += stats['games']
             total_kills += stats['kills']
