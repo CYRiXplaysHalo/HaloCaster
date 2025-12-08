@@ -321,19 +321,35 @@ namespace xemuh2stats.classes
         {
             try
             {
-                var response = await _httpClient.PostAsync(webhookUrl, null);
+                // Send POST with empty JSON body
+                var content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+                var response = await _httpClient.PostAsync(webhookUrl, content);
                 if (response.IsSuccessStatusCode)
                 {
                     Console.WriteLine($"[SFTP] Webhook sent successfully to: {webhookUrl}");
                 }
                 else
                 {
+                    string responseBody = await response.Content.ReadAsStringAsync();
                     Console.WriteLine($"[SFTP] Webhook failed with status: {response.StatusCode}");
+                    Console.WriteLine($"[SFTP] Webhook response: {responseBody}");
                 }
+            }
+            catch (HttpRequestException httpEx)
+            {
+                Console.WriteLine($"[SFTP] Webhook HTTP error: {httpEx.Message}");
+                if (httpEx.InnerException != null)
+                    Console.WriteLine($"[SFTP] Inner error: {httpEx.InnerException.Message}");
+            }
+            catch (TaskCanceledException)
+            {
+                Console.WriteLine($"[SFTP] Webhook timed out connecting to: {webhookUrl}");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[SFTP] Webhook error: {ex.Message}");
+                Console.WriteLine($"[SFTP] Webhook error: {ex.GetType().Name} - {ex.Message}");
+                if (ex.InnerException != null)
+                    Console.WriteLine($"[SFTP] Inner error: {ex.InnerException.Message}");
             }
         }
     }
