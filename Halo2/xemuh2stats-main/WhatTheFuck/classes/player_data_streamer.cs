@@ -354,7 +354,9 @@ namespace WhatTheFuck.classes
                 byte[] machineIdBytes = new byte[6];
                 for (int j = 0; j < 6; j++)
                     machineIdBytes[j] = gameStatePlayer.machine_identifier[j];
-                machineId = BitConverter.ToString(machineIdBytes).Replace("-", "");
+
+                // Use fallback MAC if machine_identifier is empty
+                machineId = player_tracker.GetMacAddressWithFallback(machineIdBytes, gameStatePlayer.identifier);
             }
 
             // Get profile data

@@ -30,6 +30,7 @@ using WhatTheFuck.objects;
 using System.Net;
 using static WhatTheFuck.classes.movement_logger;
 using static WhatTheFuck.classes.player_data_streamer;
+using WhatTheFuck.classes;
 
 
 namespace xemuh2stats
@@ -186,13 +187,27 @@ namespace xemuh2stats
                     {
                         Program.variant_details_cache.end_time = DateTime.Now;
 
-                        int player_count =
-                            Program.memory.ReadInt(Program.game_state_resolver["game_state_players"].address + 0x3C);
+                        // Do one final update of tracked players before game ends
+                        player_tracker.UpdateTrackedPlayers();
 
+                        // Use tracked players (includes quit players) instead of just current memory state
                         real_time_cache.Clear();
-                        for (int i = 0; i < player_count; i++)
+                        if (player_tracker.HasTrackedPlayers())
                         {
-                            real_time_cache.Add(objects.real_time_player_stats.get(i));
+                            // Get all player stats from tracker (includes quit players)
+                            real_time_cache.AddRange(player_tracker.GetAllPlayerStats());
+                            Console.WriteLine($"[Form1] Cached {real_time_cache.Count} players (including quit players)");
+                        }
+                        else
+                        {
+                            // Fallback to reading from memory directly if tracker is empty
+                            int player_count =
+                                Program.memory.ReadInt(Program.game_state_resolver["game_state_players"].address + 0x3C);
+                            for (int i = 0; i < player_count; i++)
+                            {
+                                real_time_cache.Add(objects.real_time_player_stats.get(i));
+                            }
+                            Console.WriteLine($"[Form1] Cached {real_time_cache.Count} players from memory (no tracker data)");
                         }
 
 
@@ -227,6 +242,9 @@ namespace xemuh2stats
                         Program.variant_details_cache.start_time = DateTime.Now;
                         time_lock = true;
 
+                        // Clear tracked players for new game
+                        player_tracker.ClearTrackedPlayers();
+
                         // Start movement logging when game begins
                         movement_logger.start_logging();
 
@@ -234,6 +252,9 @@ namespace xemuh2stats
                         string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
                         player_data_streamer.start_csv_logging(timestamp);
                     }
+
+                    // Track all players during the game (captures quit players too)
+                    player_tracker.UpdateTrackedPlayers();
 
                     // Record player positions during game
                     if (movement_logger.is_logging())
@@ -674,7 +695,10 @@ namespace xemuh2stats
                     byte[] machineId = new byte[6];
                     for (int j = 0; j < 6; j++)
                         machineId[j] = gameStatePlayer.machine_identifier[j];
-                    identity_table.Rows[i].Cells[2].Value = BitConverter.ToString(machineId).Replace("-", "");
+
+                    // Use fallback MAC if machine_identifier is empty
+                    string machineIdStr = player_tracker.GetMacAddressWithFallback(machineId, gameStatePlayer.identifier);
+                    identity_table.Rows[i].Cells[2].Value = machineIdStr;
                 }
             }
         }
