@@ -91,7 +91,7 @@ namespace xemuh2stats.classes
             if (config == null) return;
 
             string vpsHost = config.get(KEY_VPS_HOST, "104.207.143.249");
-            string vpsPort = config.get(KEY_VPS_PORT, "8081");
+            string vpsPort = config.get(KEY_VPS_PORT, "8085");
             string overlayHost = config.get(KEY_OVERLAY_HOST, "104.207.143.249");
             string overlayPort = config.get(KEY_OVERLAY_PORT, "3333");
 
