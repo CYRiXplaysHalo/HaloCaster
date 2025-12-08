@@ -30,7 +30,6 @@ using WhatTheFuck.objects;
 using System.Net;
 using static WhatTheFuck.classes.movement_logger;
 using static WhatTheFuck.classes.player_data_streamer;
-using WhatTheFuck.classes;
 
 
 namespace xemuh2stats
