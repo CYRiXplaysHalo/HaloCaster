@@ -1,8 +1,6 @@
 <!DOCTYPE html>
 <html>
     <head>
-        <script src="websocket_client.js"></script>
-        <script src="config.js"></script>
         <style>
             @import url('https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&display=swap');
 
@@ -92,11 +90,6 @@
                 max-height: 22px;
             }
 
-            .player-emblem canvas {
-                width: 22px;
-                height: 22px;
-            }
-
             .dead-x {
                 color: #FF0000;
                 font-size: 18px;
@@ -146,24 +139,6 @@
             .stat-value {
                 min-width: 12px;
                 text-align: right;
-            }
-
-            .objective-icon {
-                width: 16px;
-                height: 16px;
-                margin-right: 2px;
-                filter: brightness(0) invert(1);
-                vertical-align: middle;
-            }
-
-            .objective-stat {
-                display: flex;
-                align-items: center;
-                margin-right: 4px;
-            }
-
-            #connection-status {
-                display: none;
             }
 
             /* Hide scoreboard until data arrives (for clean chromakey) */
@@ -263,7 +238,6 @@
             <ul>
                 <li><code>Scoreboard.html?chromakey</code></li>
                 <li><code>Scoreboard.html?game=2&chromakey</code></li>
-                <li><code>Killfeed.html?chromakey</code></li>
             </ul>
         </div>
 
@@ -285,7 +259,6 @@
                 <!-- Dynamic player rows -->
             </div>
         </div>
-        <div id="connection-status">Connecting...</div>
 
         <script>
             // Check for chromakey mode via URL parameter
@@ -294,12 +267,7 @@
                 document.body.classList.add('chromakey');
             }
 
-            let client = new websocket_client();
-            let updateInterval;
-            let redTeamData = null;
-            let blueTeamData = null;
             let currentGame = urlParams.get('game') || '1';
-            // Track player states to avoid unnecessary DOM updates
             let playerRowCache = new Map();
 
             // Populate game selector from VPS API
@@ -324,8 +292,7 @@
                             const game = games[slot];
                             const option = document.createElement('option');
                             option.value = slot;
-                            // Show game info: map, players, or just host
-                            const label = game.label || game.map || `${game.host}`;
+                            const label = game.label || game.map || `Game ${slot}`;
                             option.textContent = label;
                             gameSelect.appendChild(option);
                         });
@@ -352,110 +319,35 @@
                     gameSelectorInitialized = true;
                     gameSelect.addEventListener('change', (e) => {
                         currentGame = e.target.value;
-                        switchGame();
+                        // Clear cache when switching games
+                        playerRowCache.clear();
+                        document.getElementById('players-section').innerHTML = '';
                     });
                 }
             }
 
-            // Set initial game selector value
-            document.addEventListener('DOMContentLoaded', () => {
-                populateGameSelector();
-                // Refresh game list every 30 seconds
-                setInterval(populateGameSelector, 30000);
-            });
-
-            // Fetch HaloCaster connection info from VPS API for specific game
-            async function getHaloCasterHost(gameSlot) {
-                // Allow URL param override for local testing
-                const urlHost = urlParams.get('host');
-                const urlPort = urlParams.get('port');
-                if (urlHost) {
-                    return { host: urlHost, port: urlPort || '3333' };
-                }
-
+            // Fetch scoreboard data from VPS API
+            async function fetchScoreboard() {
                 try {
-                    const response = await fetch(`/api/halocaster/${gameSlot}`);
+                    const response = await fetch(`/api/scoreboard/${currentGame}`);
                     if (response.ok) {
-                        const data = await response.json();
-                        if (data.host) {
-                            return { host: data.host, port: data.port || '3333' };
+                        const result = await response.json();
+                        if (result.status === 'ok' || result.status === 'stale') {
+                            renderScoreboard(result.data);
+                        } else {
+                            hideScoreboard();
                         }
+                    } else {
+                        hideScoreboard();
                     }
                 } catch (e) {
-                    console.log('Could not fetch from VPS API, falling back to config.js');
+                    console.log('Could not fetch scoreboard:', e);
+                    hideScoreboard();
                 }
-
-                // Fall back to config.js for local use
-                return { host: window.config.host, port: window.config.port };
             }
 
-            // Switch to a different game
-            async function switchGame() {
-                // Disconnect current
-                if (updateInterval) clearInterval(updateInterval);
-                client.disconnect();
-
-                // Clear scoreboard and hide until new data arrives
-                redTeamData = null;
-                blueTeamData = null;
-                playerRowCache.clear();
-                document.getElementById('players-section').innerHTML = '';
-                document.getElementById('red-team-score').textContent = '0';
-                document.getElementById('blue-team-score').textContent = '0';
+            function hideScoreboard() {
                 document.getElementById('scoreboard-container').classList.add('no-data');
-
-                // Create new client and reconnect
-                client = new websocket_client();
-                await init();
-            }
-
-            async function init() {
-                const { host: wsHost, port: wsPort } = await getHaloCasterHost(currentGame);
-                const wsUrl = `ws://${wsHost}:${wsPort}`;
-
-                try {
-                    await client.connect(wsUrl);
-                    document.getElementById('connection-status').textContent = 'Connected';
-
-                    client.add_message_recieved_callback('get_team_scoreboard', handleTeamScoreboard);
-                    client.add_message_recieved_callback('close', handleDisconnect);
-
-                    // Request both teams
-                    requestBothTeams();
-
-                    // Poll every 500ms for responsive time-based scores
-                    updateInterval = setInterval(() => {
-                        requestBothTeams();
-                    }, 500);
-
-                } catch (error) {
-                    document.getElementById('connection-status').textContent = 'Connection failed';
-                    console.error('Failed to connect:', error);
-                    setTimeout(init, 3000);
-                }
-            }
-
-            function requestBothTeams() {
-                client.request_team_scoreboard(0); // Red
-                client.request_team_scoreboard(1); // Blue
-            }
-
-            function handleDisconnect() {
-                document.getElementById('connection-status').textContent = 'Disconnected - Reconnecting...';
-                if (updateInterval) clearInterval(updateInterval);
-                setTimeout(init, 3000);
-            }
-
-            function handleTeamScoreboard(response) {
-                const teamIndex = parseInt(response.team_index);
-
-                if (teamIndex === 0) {
-                    redTeamData = response;
-                } else if (teamIndex === 1) {
-                    blueTeamData = response;
-                }
-
-                renderScoreboard();
             }
 
             // Check if game type uses time-based scoring
@@ -467,12 +359,22 @@
                        gt.includes('juggernaut');
             }
 
-            function renderScoreboard() {
+            // Format seconds to M:SS
+            function formatTime(seconds) {
+                const mins = Math.floor(seconds / 60);
+                const secs = Math.floor(seconds % 60);
+                return `${mins}:${secs.toString().padStart(2, '0')}`;
+            }
+
+            function renderScoreboard(data) {
                 const container = document.getElementById('scoreboard-container');
+                const redTeamData = data.red_team || {};
+                const blueTeamData = data.blue_team || {};
+                const gameType = data.game_type || '';
 
                 // Check if we have any players to show
-                const redPlayers = redTeamData?.players || [];
-                const bluePlayers = blueTeamData?.players || [];
+                const redPlayers = redTeamData.players || [];
+                const bluePlayers = blueTeamData.players || [];
                 const hasPlayers = redPlayers.length > 0 || bluePlayers.length > 0;
 
                 // Show/hide scoreboard based on data presence (for clean chromakey)
@@ -480,39 +382,31 @@
                     container.classList.remove('no-data');
                 } else {
                     container.classList.add('no-data');
-                    return; // Don't render anything if no players
+                    return;
                 }
 
                 // Determine if scores should be displayed as time
-                const gameType = redTeamData?.game_type || blueTeamData?.game_type;
                 const useTimeFormat = isTimeBasedGameType(gameType);
 
                 // Update team headers
-                if (redTeamData) {
-                    document.getElementById('red-team-name').textContent = redTeamData.team_name || 'Red Team';
-                    const redScore = redTeamData.team_score || 0;
-                    document.getElementById('red-team-score').textContent = useTimeFormat ? formatTime(redScore) : redScore;
-                }
-                if (blueTeamData) {
-                    document.getElementById('blue-team-name').textContent = blueTeamData.team_name || 'Blue Team';
-                    const blueScore = blueTeamData.team_score || 0;
-                    document.getElementById('blue-team-score').textContent = useTimeFormat ? formatTime(blueScore) : blueScore;
-                }
+                document.getElementById('red-team-name').textContent = redTeamData.team_name || 'Red Team';
+                const redScore = redTeamData.team_score || 0;
+                document.getElementById('red-team-score').textContent = useTimeFormat ? formatTime(redScore) : redScore;
+
+                document.getElementById('blue-team-name').textContent = blueTeamData.team_name || 'Blue Team';
+                const blueScore = blueTeamData.team_score || 0;
+                document.getElementById('blue-team-score').textContent = useTimeFormat ? formatTime(blueScore) : blueScore;
 
                 const playersSection = document.getElementById('players-section');
 
                 // Collect all current players
                 const allPlayers = [];
-                if (redTeamData && redTeamData.players) {
-                    redTeamData.players.forEach((player, idx) => {
-                        allPlayers.push({ player, teamColor: 'red', gameType: redTeamData.game_type, id: `red-${idx}` });
-                    });
-                }
-                if (blueTeamData && blueTeamData.players) {
-                    blueTeamData.players.forEach((player, idx) => {
-                        allPlayers.push({ player, teamColor: 'blue', gameType: blueTeamData.game_type, id: `blue-${idx}` });
-                    });
-                }
+                redPlayers.forEach((player, idx) => {
+                    allPlayers.push({ player, teamColor: 'red', gameType, id: `red-${idx}` });
+                });
+                bluePlayers.forEach((player, idx) => {
+                    allPlayers.push({ player, teamColor: 'blue', gameType, id: `blue-${idx}` });
+                });
 
                 // Track which rows we've seen this update
                 const seenIds = new Set();
@@ -523,7 +417,7 @@
                     let rowEl = document.getElementById(`player-row-${id}`);
                     const cached = playerRowCache.get(id);
 
-                    // Check if we need to rebuild the row (player changed, dead status changed, or emblem changed)
+                    // Check if we need to rebuild the row
                     const needsRebuild = !rowEl ||
                         !cached ||
                         cached.isDead !== player.is_dead ||
@@ -531,7 +425,6 @@
                         cached.name !== player.name;
 
                     if (needsRebuild) {
-                        // Create or replace the row
                         const newRow = createPlayerRowElement(player, teamColor, gameType, id);
                         if (rowEl) {
                             rowEl.replaceWith(newRow);
@@ -540,14 +433,12 @@
                         }
                         rowEl = newRow;
 
-                        // Update cache
                         playerRowCache.set(id, {
                             isDead: player.is_dead,
                             emblemUrl: player.emblem_url,
                             name: player.name
                         });
                     } else {
-                        // Just update dynamic content (stats, weapon) without touching iframe
                         updatePlayerRowStats(rowEl, player, gameType);
                     }
                 });
@@ -568,13 +459,6 @@
                 if (!weaponName || weaponName === 'None') return 'Weapons/None.png';
                 const cleanName = weaponName.replace(/\s+/g, '');
                 return `Weapons/${cleanName}.png`;
-            }
-
-            // Format seconds to M:SS
-            function formatTime(seconds) {
-                const mins = Math.floor(seconds / 60);
-                const secs = Math.floor(seconds % 60);
-                return `${mins}:${secs.toString().padStart(2, '0')}`;
             }
 
             // Get objective score based on game type
@@ -610,13 +494,10 @@
                 if (player.is_dead) {
                     emblemDiv.innerHTML = '<span class="dead-x">X</span>';
                 } else if (player.emblem_url) {
-                    // Use img tag directly for PNG emblems
-                    // Note: Not using crossOrigin to avoid CORS issues with emblem server
                     const img = document.createElement('img');
                     img.style.width = '22px';
                     img.style.height = '22px';
                     img.onerror = function() {
-                        console.error(`Failed to load emblem: ${player.emblem_url}`);
                         this.style.display = 'none';
                         emblemDiv.innerHTML = '<span style="width:22px;height:22px;background:#444;border-radius:2px;display:inline-block;"></span>';
                     };
@@ -687,8 +568,15 @@
                 statsDiv.innerHTML = html;
             }
 
-            // Start
-            init();
+            // Initialize
+            document.addEventListener('DOMContentLoaded', () => {
+                populateGameSelector();
+                // Refresh game list every 30 seconds
+                setInterval(populateGameSelector, 30000);
+                // Poll scoreboard every 500ms
+                fetchScoreboard();
+                setInterval(fetchScoreboard, 500);
+            });
         </script>
     </body>
 </html>

@@ -267,6 +267,9 @@ namespace xemuh2stats
                     {
                         player_data_streamer.broadcast_player_data();
                     }
+
+                    // Push scoreboard to VPS for remote viewers
+                    websocket_communicator.push_scoreboard_to_vps();
                 }
                 else
                 {

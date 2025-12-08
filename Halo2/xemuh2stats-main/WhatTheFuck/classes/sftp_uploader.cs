@@ -160,6 +160,45 @@ namespace xemuh2stats.classes
             return config.get(KEY_ENABLED, "false").ToLower() == "true";
         }
 
+        /// <summary>
+        /// Pushes live scoreboard data to VPS for remote viewers
+        /// </summary>
+        public static void push_scoreboard_to_vps(Dictionary<string, object> redTeam, Dictionary<string, object> blueTeam, string gameType, string mapName)
+        {
+            var config = _configs?[CONFIG_NAME];
+            if (config == null) return;
+
+            string vpsHost = config.get(KEY_VPS_HOST, "104.207.143.249");
+            string vpsPort = config.get(KEY_VPS_PORT, "8085");
+            string overlayHost = config.get(KEY_OVERLAY_HOST, "104.207.143.249");
+
+            Task.Run(async () =>
+            {
+                try
+                {
+                    string scoreboardUrl = $"http://{vpsHost}:{vpsPort}/webhook/scoreboard";
+
+                    var payload = new Dictionary<string, object>
+                    {
+                        { "host", overlayHost },
+                        { "red_team", redTeam },
+                        { "blue_team", blueTeam },
+                        { "game_type", gameType },
+                        { "map_name", mapName }
+                    };
+
+                    var json = Newtonsoft.Json.JsonConvert.SerializeObject(payload);
+                    var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+
+                    await _httpClient.PostAsync(scoreboardUrl, content);
+                }
+                catch
+                {
+                    // Silently ignore errors - don't spam console
+                }
+            });
+        }
+
         public static void upload_stats(string statsFilePath, string identityFilePath)
         {
             Console.WriteLine("[SFTP] upload_stats called");
