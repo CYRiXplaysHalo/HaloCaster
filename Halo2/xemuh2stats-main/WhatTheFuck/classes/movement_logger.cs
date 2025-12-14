@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using System.Text;
 using xemuh2stats;
@@ -27,8 +28,15 @@ namespace WhatTheFuck.classes
         public bool IsAirborne { get; set; }
         public string CurrentWeapon { get; set; }
 
+        // Stats
+        public int Kills { get; set; }
+        public int Deaths { get; set; }
+
+        // Event (e.g., "KILL:Killer:Victim:Weapon")
+        public string Event { get; set; }
+
         public MovementRecord(DateTime timestamp, int gameTimeTicks, Vector3 position, float facingYaw, float facingPitch,
-            bool isCrouching, bool isAirborne, string currentWeapon)
+            bool isCrouching, bool isAirborne, string currentWeapon, int kills, int deaths, string eventStr)
         {
             Timestamp = timestamp;
             GameTimeTicks = gameTimeTicks;
@@ -40,6 +48,9 @@ namespace WhatTheFuck.classes
             IsCrouching = isCrouching;
             IsAirborne = isAirborne;
             CurrentWeapon = currentWeapon;
+            Kills = kills;
+            Deaths = deaths;
+            Event = eventStr;
         }
     }
 
@@ -62,6 +73,10 @@ namespace WhatTheFuck.classes
         public int TertiaryColor { get; set; }
         public int QuaternaryColor { get; set; }
 
+        // Previous state for event detection
+        public int PreviousKills { get; set; }
+        public int PreviousDeaths { get; set; }
+
         public List<MovementRecord> MovementRecords { get; set; }
 
         public PlayerMovementData(int playerIndex, string playerName, string team,
@@ -76,14 +91,16 @@ namespace WhatTheFuck.classes
             SecondaryColor = secondaryColor;
             TertiaryColor = tertiaryColor;
             QuaternaryColor = quaternaryColor;
+            PreviousKills = 0;
+            PreviousDeaths = 0;
             MovementRecords = new List<MovementRecord>();
         }
 
         public void AddMovement(DateTime timestamp, int gameTimeTicks, Vector3 position, float facingYaw, float facingPitch,
-            bool isCrouching, bool isAirborne, string currentWeapon)
+            bool isCrouching, bool isAirborne, string currentWeapon, int kills, int deaths, string eventStr)
         {
             MovementRecords.Add(new MovementRecord(timestamp, gameTimeTicks, position, facingYaw, facingPitch,
-                isCrouching, isAirborne, currentWeapon));
+                isCrouching, isAirborne, currentWeapon, kills, deaths, eventStr));
         }
     }
 
@@ -104,9 +121,13 @@ namespace WhatTheFuck.classes
         public static void start_logging()
         {
             _playerMovements.Clear();
+            _recentKillsByKiller.Clear();
             _isLogging = true;
             _gameStartTime = DateTime.Now;
             _gameStartTick = 0;
+
+            // Register killfeed callback for victim tracking
+            RegisterKillfeedCallback();
 
             // Capture map info
             _mapName = "";
@@ -207,11 +228,38 @@ namespace WhatTheFuck.classes
                         // Get player action states (crouching, airborne, current weapon)
                         var (isCrouching, isAirborne, currentWeapon) = game_state_object.get_unit_action_states(gameStatePlayer.unit_index);
 
+                        // Get kills and deaths
+                        var realTimePlayer = real_time_player_stats.get(i);
+                        int kills = realTimePlayer.game_stats.kills;
+                        int deaths = realTimePlayer.game_stats.deaths;
+
+                        // Detect events
+                        string eventStr = "";
+                        var playerData = _playerMovements[i];
+
+                        if (kills > playerData.PreviousKills)
+                        {
+                            // Try to get victim name from recent kills
+                            string victim = GetRecentVictim(playerData.PlayerName);
+                            if (!string.IsNullOrEmpty(victim))
+                                eventStr = $"KILL:{playerData.PlayerName}:{victim}:{currentWeapon}";
+                            else
+                                eventStr = $"KILL:{playerData.PlayerName}::{currentWeapon}";
+                        }
+                        if (deaths > playerData.PreviousDeaths)
+                        {
+                            eventStr = string.IsNullOrEmpty(eventStr) ? "DEATH" : eventStr + "|DEATH";
+                        }
+
+                        // Update previous state
+                        playerData.PreviousKills = kills;
+                        playerData.PreviousDeaths = deaths;
+
                         // Only record if position is valid (not zero vector)
                         if (position != Vector3.Zero)
                         {
                             _playerMovements[i].AddMovement(now, currentTick, position, facingYaw, facingPitch,
-                                isCrouching, isAirborne, currentWeapon);
+                                isCrouching, isAirborne, currentWeapon, kills, deaths, eventStr);
                         }
                     }
                     catch
@@ -224,6 +272,54 @@ namespace WhatTheFuck.classes
             {
                 // Ignore errors during position recording
             }
+        }
+
+        // Killfeed tracking for victim lookup
+        private static Dictionary<string, Queue<(string victim, string weapon, DateTime time)>> _recentKillsByKiller
+            = new Dictionary<string, Queue<(string, string, DateTime)>>();
+        private static bool _killfeedCallbackRegistered = false;
+
+        /// <summary>
+        /// Register callback for kill events (call once at startup)
+        /// </summary>
+        public static void RegisterKillfeedCallback()
+        {
+            if (!_killfeedCallbackRegistered)
+            {
+                game_event_monitor.add_raw_event_callback(OnGameEvent);
+                _killfeedCallbackRegistered = true;
+            }
+        }
+
+        private static void OnGameEvent(s_game_result_event gameEvent)
+        {
+            if (gameEvent.type != e_game_results_event_type._game_results_event_type_kill)
+                return;
+
+            try
+            {
+                string killer = real_time_player_stats.GetPlayerNameExplicit(gameEvent.source_player_index);
+                string victim = real_time_player_stats.GetPlayerNameExplicit(gameEvent.effected_player_index);
+                string weapon = gameEvent.data.kill_event.statistic_index.GetDisplayName();
+
+                if (!_recentKillsByKiller.ContainsKey(killer))
+                    _recentKillsByKiller[killer] = new Queue<(string, string, DateTime)>();
+
+                _recentKillsByKiller[killer].Enqueue((victim, weapon, DateTime.Now));
+
+                while (_recentKillsByKiller[killer].Count > 10)
+                    _recentKillsByKiller[killer].Dequeue();
+            }
+            catch { }
+        }
+
+        private static string GetRecentVictim(string killerName)
+        {
+            if (!_recentKillsByKiller.TryGetValue(killerName, out var kills) || kills.Count == 0)
+                return null;
+
+            var recent = kills.LastOrDefault(k => (DateTime.Now - k.time).TotalSeconds < 2);
+            return recent.victim;
         }
 
         /// <summary>
@@ -276,18 +372,18 @@ namespace WhatTheFuck.classes
 
             using (StreamWriter writer = new StreamWriter(filePath, false, Encoding.UTF8))
             {
-                // Write header for player movements (emblem, colors, position, look direction, and actions)
+                // Write header for player movements (emblem, colors, position, look direction, actions, stats, events)
                 // Note: Xbox/Machine identifiers removed for privacy
                 writer.WriteLine("MapName,PlayerName,Team," +
                     "EmblemForeground,EmblemBackground,PrimaryColor,SecondaryColor,TertiaryColor,QuaternaryColor," +
                     "Timestamp,GameTimeMs,X,Y,Z,FacingYaw,FacingPitch," +
-                    "IsCrouching,IsAirborne,CurrentWeapon");
+                    "IsCrouching,IsAirborne,CurrentWeapon,Kills,Deaths,Event");
 
                 foreach (var kvp in movementData)
                 {
                     var playerData = kvp.Value;
 
-                    // Write each movement record with player identification, emblem, color data, and actions
+                    // Write each movement record with player identification, emblem, color data, actions, and events
                     foreach (var record in playerData.MovementRecords)
                     {
                         writer.WriteLine(
@@ -309,7 +405,10 @@ namespace WhatTheFuck.classes
                             $"{record.FacingPitch:F4}," +
                             $"{record.IsCrouching}," +
                             $"{record.IsAirborne}," +
-                            $"{EscapeCsvField(record.CurrentWeapon)}");
+                            $"{EscapeCsvField(record.CurrentWeapon)}," +
+                            $"{record.Kills}," +
+                            $"{record.Deaths}," +
+                            $"{EscapeCsvField(record.Event)}");
                     }
                 }
             }
