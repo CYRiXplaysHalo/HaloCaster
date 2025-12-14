@@ -699,7 +699,7 @@ namespace xemuh2stats
                         machineId[j] = gameStatePlayer.machine_identifier[j];
 
                     // Use fallback MAC if machine_identifier is empty
-                    string machineIdStr = player_tracker.GetMacAddressWithFallback(machineId, gameStatePlayer.identifier);
+                    string machineIdStr = player_tracker.GetMacAddressWithFallback(machineId, gameStatePlayer.identifier, playerName);
                     identity_table.Rows[i].Cells[2].Value = machineIdStr;
                 }
             }

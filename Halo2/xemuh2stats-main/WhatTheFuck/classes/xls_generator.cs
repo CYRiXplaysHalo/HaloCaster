@@ -640,7 +640,7 @@ namespace xemuh2stats.classes
                                 machineId[j] = gameStatePlayer.machine_identifier[j];
 
                             // Use fallback MAC if machine_identifier is empty
-                            string machineIdStr = player_tracker.GetMacAddressWithFallback(machineId, gameStatePlayer.identifier);
+                            string machineIdStr = player_tracker.GetMacAddressWithFallback(machineId, gameStatePlayer.identifier, playerName);
 
                             Cell machineCell = new Cell()
                             {
