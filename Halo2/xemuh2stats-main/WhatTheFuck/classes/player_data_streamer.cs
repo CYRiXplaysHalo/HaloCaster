@@ -362,7 +362,7 @@ namespace WhatTheFuck.classes
                     machineIdBytes[j] = gameStatePlayer.machine_identifier[j];
 
                 // Use fallback MAC if machine_identifier is empty
-                machineId = player_tracker.GetMacAddressWithFallback(machineIdBytes, gameStatePlayer.identifier);
+                machineId = player_tracker.GetMacAddressWithFallback(machineIdBytes, gameStatePlayer.identifier, playerName);
             }
 
             // Get profile data

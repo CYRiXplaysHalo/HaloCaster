@@ -16,10 +16,8 @@ namespace WhatTheFuck.classes
         // Key is Xbox identifier (ulong) to uniquely identify players
         private static Dictionary<ulong, TrackedPlayer> _trackedPlayers = new Dictionary<ulong, TrackedPlayer>();
 
-        // Cache of generated fallback MACs per Xbox ID (persistent across reads)
+        // Cache of generated fallback MACs per Xbox ID
         private static Dictionary<ulong, string> _fallbackMacCache = new Dictionary<ulong, string>();
-
-        private static Random _random = new Random();
 
         /// <summary>
         /// Represents a tracked player with their stats and identity info
@@ -37,28 +35,38 @@ namespace WhatTheFuck.classes
         }
 
         /// <summary>
-        /// Generates a random MAC address starting with "H2CR" (Halo 2 Carnage Report)
-        /// Format: H2CRXXXX where X is random hex digit
+        /// Generates a fallback MAC address starting with "H2CR" (Halo 2 Carnage Report)
+        /// Format: H2CR + first letters of player name (uppercase, alphanumeric) + padded with 0s
         /// </summary>
-        public static string GenerateFallbackMac()
+        public static string GenerateFallbackMac(string playerName)
         {
-            // H2CR = 4 chars, need 8 more hex chars to make 12 char MAC
-            byte[] randomBytes = new byte[4];
-            _random.NextBytes(randomBytes);
-            return "H2CR" + BitConverter.ToString(randomBytes).Replace("-", "");
+            // H2CR = 4 chars, need 8 more chars to make 12 char MAC
+            string namePart = "";
+            if (!string.IsNullOrEmpty(playerName))
+            {
+                foreach (char c in playerName.ToUpperInvariant())
+                {
+                    if (char.IsLetterOrDigit(c))
+                    {
+                        namePart += c;
+                        if (namePart.Length >= 8)
+                            break;
+                    }
+                }
+            }
+            return "H2CR" + namePart.PadRight(8, '0');
         }
 
         /// <summary>
         /// Gets or generates a fallback MAC for a given Xbox ID.
-        /// This ensures the same player always gets the same fallback MAC within a session.
         /// </summary>
-        public static string GetOrCreateFallbackMac(ulong xboxId)
+        public static string GetOrCreateFallbackMac(ulong xboxId, string playerName)
         {
             if (!_fallbackMacCache.TryGetValue(xboxId, out string fallbackMac))
             {
-                fallbackMac = GenerateFallbackMac();
+                fallbackMac = GenerateFallbackMac(playerName);
                 _fallbackMacCache[xboxId] = fallbackMac;
-                Console.WriteLine($"[PlayerTracker] Generated fallback MAC {fallbackMac} for Xbox ID {xboxId:X16}");
+                Console.WriteLine($"[PlayerTracker] Generated fallback MAC {fallbackMac} for {playerName} (real MAC was empty)");
             }
             return fallbackMac;
         }
@@ -83,7 +91,7 @@ namespace WhatTheFuck.classes
         /// <summary>
         /// Gets the MAC address string, using fallback if the original is empty
         /// </summary>
-        public static string GetMacAddressWithFallback(byte[] machineId, ulong xboxId)
+        public static string GetMacAddressWithFallback(byte[] machineId, ulong xboxId, string playerName)
         {
             if (IsMacValid(machineId))
             {
@@ -91,7 +99,7 @@ namespace WhatTheFuck.classes
             }
 
             // MAC is empty/invalid, use or generate fallback
-            return GetOrCreateFallbackMac(xboxId);
+            return GetOrCreateFallbackMac(xboxId, playerName);
         }
 
         /// <summary>
@@ -135,7 +143,7 @@ namespace WhatTheFuck.classes
                             for (int j = 0; j < 6; j++)
                                 machineIdBytes[j] = gameStatePlayer.machine_identifier[j];
                         }
-                        string machineId = GetMacAddressWithFallback(machineIdBytes, xboxId);
+                        string machineId = GetMacAddressWithFallback(machineIdBytes, xboxId, playerName);
 
                         if (_trackedPlayers.TryGetValue(xboxId, out TrackedPlayer tracked))
                         {
