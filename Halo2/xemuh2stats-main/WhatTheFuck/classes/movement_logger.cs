@@ -300,7 +300,7 @@ namespace WhatTheFuck.classes
             {
                 string killer = real_time_player_stats.GetPlayerNameExplicit(gameEvent.source_player_index);
                 string victim = real_time_player_stats.GetPlayerNameExplicit(gameEvent.effected_player_index);
-                string weapon = gameEvent.data.kill_event.statistic_index.GetDisplayName();
+                string weapon = gameEvent.data.kill_event.statistic_index.ToString();
 
                 if (!_recentKillsByKiller.ContainsKey(killer))
                     _recentKillsByKiller[killer] = new Queue<(string, string, DateTime)>();
