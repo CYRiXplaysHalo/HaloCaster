@@ -1103,10 +1103,10 @@
             this.spectator_telemetry_text_box.Multiline = true;
             this.spectator_telemetry_text_box.Name = "spectator_telemetry_text_box";
             this.spectator_telemetry_text_box.ReadOnly = true;
-            this.spectator_telemetry_text_box.ScrollBars = System.Windows.Forms.ScrollBars.Both;
+            this.spectator_telemetry_text_box.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             this.spectator_telemetry_text_box.Size = new System.Drawing.Size(756, 453);
             this.spectator_telemetry_text_box.TabIndex = 3;
-            this.spectator_telemetry_text_box.WordWrap = false;
+            this.spectator_telemetry_text_box.WordWrap = true;
             //
             // Form1
             // 

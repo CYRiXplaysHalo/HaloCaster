@@ -11,6 +11,7 @@ using DocumentFormat.OpenXml.ExtendedProperties;
 using xemuh2stats.enums;
 using System.Reflection;
 using xemuh2stats.objects;
+using WhatTheFuck.classes;
 
 namespace xemuh2stats.classes
 {
@@ -559,55 +560,108 @@ namespace xemuh2stats.classes
 
                 var data = CreateSheet(workbookPart, sheets, "Player Identities", identity_column_headers.ToArray());
 
-                for (int i = 0; i < playerCount; i++)
+                // Use tracked players if available (includes quit players), otherwise fall back to memory read
+                var trackedPlayers = player_tracker.GetAllTrackedPlayers();
+                if (trackedPlayers.Count > 0)
                 {
-                    var gameStatePlayer = game_state_player.get(i);
-                    string playerName = gameStatePlayer.GetPlayerName();
-
-                    if (string.IsNullOrWhiteSpace(playerName))
-                        continue;
-
-                    Row playerRow = new Row();
-
-                    Cell nameCell = new Cell()
+                    foreach (var tracked in trackedPlayers)
                     {
-                        CellValue = new CellValue(playerName),
-                        DataType = new EnumValue<CellValues>(CellValues.String)
-                    };
-                    playerRow.Append(nameCell);
+                        if (string.IsNullOrWhiteSpace(tracked.PlayerName))
+                            continue;
 
-                    Cell identifierCell = new Cell()
-                    {
-                        CellValue = new CellValue(gameStatePlayer.identifier.ToString("X16")),
-                        DataType = new EnumValue<CellValues>(CellValues.String)
-                    };
-                    playerRow.Append(identifierCell);
+                        Row playerRow = new Row();
 
-                    unsafe
-                    {
-                        byte[] machineId = new byte[6];
-                        for (int j = 0; j < 6; j++)
-                            machineId[j] = gameStatePlayer.machine_identifier[j];
+                        Cell nameCell = new Cell()
+                        {
+                            CellValue = new CellValue(tracked.PlayerName),
+                            DataType = new EnumValue<CellValues>(CellValues.String)
+                        };
+                        playerRow.Append(nameCell);
 
+                        Cell identifierCell = new Cell()
+                        {
+                            CellValue = new CellValue(tracked.XboxIdentifier.ToString("X16")),
+                            DataType = new EnumValue<CellValues>(CellValues.String)
+                        };
+                        playerRow.Append(identifierCell);
+
+                        // Use the tracked MAC (already has fallback applied)
                         Cell machineCell = new Cell()
                         {
-                            CellValue = new CellValue(BitConverter.ToString(machineId).Replace("-", "")),
+                            CellValue = new CellValue(tracked.MachineIdentifier),
                             DataType = new EnumValue<CellValues>(CellValues.String)
                         };
                         playerRow.Append(machineCell);
+
+                        // Add emblem URL from tracked game state player
+                        var profile = tracked.GameStatePlayer.properties_1.profile_traits.profile;
+                        string emblemUrl = $"https://carnagereport.com/emblem.html?P={(int)profile.primary_color}&S={(int)profile.secondary_color}&EP={(int)profile.tertiary_color}&ES={(int)profile.quaternary_color}&EF={(int)profile.emblem_info.foreground_emblem}&EB={(int)profile.emblem_info.background_emblem}&ET=0";
+                        Cell emblemCell = new Cell()
+                        {
+                            CellValue = new CellValue(emblemUrl),
+                            DataType = new EnumValue<CellValues>(CellValues.String)
+                        };
+                        playerRow.Append(emblemCell);
+
+                        data.Append(playerRow);
                     }
-
-                    // Add emblem URL
-                    var profile = gameStatePlayer.properties_1.profile_traits.profile;
-                    string emblemUrl = $"https://carnagereport.com/emblem.html?P={(int)profile.primary_color}&S={(int)profile.secondary_color}&EP={(int)profile.tertiary_color}&ES={(int)profile.quaternary_color}&EF={(int)profile.emblem_info.foreground_emblem}&EB={(int)profile.emblem_info.background_emblem}&ET=0";
-                    Cell emblemCell = new Cell()
+                }
+                else
+                {
+                    // Fallback to reading from memory directly
+                    for (int i = 0; i < playerCount; i++)
                     {
-                        CellValue = new CellValue(emblemUrl),
-                        DataType = new EnumValue<CellValues>(CellValues.String)
-                    };
-                    playerRow.Append(emblemCell);
+                        var gameStatePlayer = game_state_player.get(i);
+                        string playerName = gameStatePlayer.GetPlayerName();
 
-                    data.Append(playerRow);
+                        if (string.IsNullOrWhiteSpace(playerName))
+                            continue;
+
+                        Row playerRow = new Row();
+
+                        Cell nameCell = new Cell()
+                        {
+                            CellValue = new CellValue(playerName),
+                            DataType = new EnumValue<CellValues>(CellValues.String)
+                        };
+                        playerRow.Append(nameCell);
+
+                        Cell identifierCell = new Cell()
+                        {
+                            CellValue = new CellValue(gameStatePlayer.identifier.ToString("X16")),
+                            DataType = new EnumValue<CellValues>(CellValues.String)
+                        };
+                        playerRow.Append(identifierCell);
+
+                        unsafe
+                        {
+                            byte[] machineId = new byte[6];
+                            for (int j = 0; j < 6; j++)
+                                machineId[j] = gameStatePlayer.machine_identifier[j];
+
+                            // Use fallback MAC if machine_identifier is empty
+                            string machineIdStr = player_tracker.GetMacAddressWithFallback(machineId, gameStatePlayer.identifier);
+
+                            Cell machineCell = new Cell()
+                            {
+                                CellValue = new CellValue(machineIdStr),
+                                DataType = new EnumValue<CellValues>(CellValues.String)
+                            };
+                            playerRow.Append(machineCell);
+                        }
+
+                        // Add emblem URL
+                        var profile = gameStatePlayer.properties_1.profile_traits.profile;
+                        string emblemUrl = $"https://carnagereport.com/emblem.html?P={(int)profile.primary_color}&S={(int)profile.secondary_color}&EP={(int)profile.tertiary_color}&ES={(int)profile.quaternary_color}&EF={(int)profile.emblem_info.foreground_emblem}&EB={(int)profile.emblem_info.background_emblem}&ET=0";
+                        Cell emblemCell = new Cell()
+                        {
+                            CellValue = new CellValue(emblemUrl),
+                            DataType = new EnumValue<CellValues>(CellValues.String)
+                        };
+                        playerRow.Append(emblemCell);
+
+                        data.Append(playerRow);
+                    }
                 }
 
                 workbookPart.Workbook.Save();

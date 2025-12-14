@@ -339,8 +339,14 @@ namespace WhatTheFuck.classes
             var gameStatePlayer = game_state_player.get(playerIndex);
             string playerName = game_state_player.name(playerIndex);
 
-            // Skip invalid players (but NOT dead players - they have unit_index == MaxValue)
-            if (string.IsNullOrWhiteSpace(playerName)) return null;
+            // Skip invalid players - clean up the name and check properly
+            if (string.IsNullOrEmpty(playerName)) return null;
+
+            // Trim null characters and whitespace
+            playerName = playerName.Trim('\0', ' ', '\t', '\n', '\r');
+
+            // Skip if name is empty after trimming or contains only invalid chars
+            if (string.IsNullOrWhiteSpace(playerName) || playerName.Length == 0) return null;
             if (gameStatePlayer.identifier == 0) return null; // Skip players with no identifier
 
             // Player is dead when unit_index is invalid (MaxValue)
@@ -354,7 +360,9 @@ namespace WhatTheFuck.classes
                 byte[] machineIdBytes = new byte[6];
                 for (int j = 0; j < 6; j++)
                     machineIdBytes[j] = gameStatePlayer.machine_identifier[j];
-                machineId = BitConverter.ToString(machineIdBytes).Replace("-", "");
+
+                // Use fallback MAC if machine_identifier is empty
+                machineId = player_tracker.GetMacAddressWithFallback(machineIdBytes, gameStatePlayer.identifier);
             }
 
             // Get profile data
@@ -380,6 +388,12 @@ namespace WhatTheFuck.classes
 
             // Get position (may be zero if dead, but still output the row)
             Vector3 position = isDead ? Vector3.Zero : game_state_object.get_object_position(gameStatePlayer.unit_index);
+
+            // Debug: Log position issues
+            if (!isDead && position == Vector3.Zero && _debugOutput)
+            {
+                Console.WriteLine($"[DEBUG] Player {playerName} unit_index=0x{gameStatePlayer.unit_index:X8} returned zero position");
+            }
 
             // Get facing angles with head bob filtering
             float yaw = 0, pitch = 0;

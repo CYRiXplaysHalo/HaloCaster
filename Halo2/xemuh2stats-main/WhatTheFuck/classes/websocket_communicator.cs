@@ -10,6 +10,7 @@ using WhatTheFuck.classes.websocket;
 using WhatTheFuck.extensions;
 using WhatTheFuck.objects;
 using xemuh2stats;
+using xemuh2stats.classes;
 using xemuh2stats.enums;
 using xemuh2stats.objects;
 
@@ -670,6 +671,9 @@ namespace WhatTheFuck.classes
             {
                 _server.SendMessage(websocketClient, websocket_message_handlers.websocket_message_send_kill(killer, killerTeam, victim, victimTeam, weapon));
             }
+
+            // Push kill to VPS for remote viewers
+            sftp_uploader.push_kill_to_vps(killer, killerTeam, victim, victimTeam, weapon);
         }
 
         private static void _server_OnSendMessage(object sender, OnSendMessageHandler e)
@@ -695,6 +699,121 @@ namespace WhatTheFuck.classes
                 catch { }
                 _server = null;
             }
+        }
+
+        /// <summary>
+        /// Push scoreboard data to VPS for remote viewers (no direct WebSocket needed)
+        /// </summary>
+        public static void push_scoreboard_to_vps()
+        {
+            try
+            {
+                int player_count = Program.memory.ReadInt(Program.game_state_resolver["game_state_players"].address + 0x3C);
+                if (player_count <= 0) return;
+
+                var gameType = Program.variant_details_cache.game_type;
+                string mapName = Program.variant_details_cache.map_name ?? "";
+
+                var redTeam = build_team_data(0, player_count, gameType);
+                var blueTeam = build_team_data(1, player_count, gameType);
+
+                sftp_uploader.push_scoreboard_to_vps(redTeam, blueTeam, gameType.ToString(), mapName);
+            }
+            catch
+            {
+                // Silently ignore - game may not be running
+            }
+        }
+
+        private static Dictionary<string, object> build_team_data(int targetTeam, int player_count, game_type gameType)
+        {
+            int teamScore = 0;
+            List<Dictionary<string, object>> players = new List<Dictionary<string, object>>();
+
+            for (int i = 0; i < player_count; i++)
+            {
+                try
+                {
+                    real_time_player_stats real_player = real_time_player_stats.get(i);
+                    int playerTeam = (int)real_player.player.team_index;
+
+                    if (playerTeam != targetTeam) continue;
+
+                    s_game_state_player state_player = game_state_player.get(i);
+
+                    // Add to team score
+                    switch (gameType)
+                    {
+                        case game_type.slayer:
+                            teamScore += real_player.game_stats.kills;
+                            break;
+                        case game_type.capture_the_flag:
+                            teamScore += real_player.game_stats.ctf_scores;
+                            break;
+                        case game_type.assault:
+                            teamScore += real_player.game_stats.assault_score;
+                            break;
+                        case game_type.oddball:
+                            teamScore += (int)real_player.game_stats.oddball_score;
+                            break;
+                        case game_type.king_of_the_hill:
+                            teamScore += real_player.game_stats.koth_kills_as_king;
+                            break;
+                        case game_type.territories:
+                            teamScore += real_player.game_stats.territories_taken;
+                            break;
+                        case game_type.juggernaut:
+                            teamScore += real_player.game_stats.juggernaut_time;
+                            break;
+                        default:
+                            teamScore += real_player.game_stats.kills;
+                            break;
+                    }
+
+                    var player_data = new Dictionary<string, object>();
+                    player_data["name"] = real_player.GetPlayerName();
+                    player_data["kills"] = real_player.game_stats.kills;
+                    player_data["deaths"] = real_player.game_stats.deaths;
+                    player_data["assists"] = real_player.game_stats.assists;
+                    player_data["is_dead"] = state_player.respawn_time != 0;
+
+                    // Emblem
+                    int emblemFg = (int)real_player.player.profile_traits.profile.emblem_info.foreground_emblem;
+                    int emblemBg = (int)real_player.player.profile_traits.profile.emblem_info.background_emblem;
+                    int primaryCol = (int)real_player.player.profile_traits.profile.primary_color;
+                    int secondaryCol = (int)real_player.player.profile_traits.profile.secondary_color;
+                    int tertiaryCol = (int)real_player.player.profile_traits.profile.tertiary_color;
+                    int quaternaryCol = (int)real_player.player.profile_traits.profile.quaternary_color;
+                    player_data["emblem_url"] = $"http://104.207.143.249:3001/P{primaryCol}-S{secondaryCol}-EP{tertiaryCol}-ES{quaternaryCol}-EF{emblemFg}-EB{emblemBg}-ET0.png";
+
+                    // Weapon
+                    if (state_player.unit_index != uint.MaxValue)
+                        player_data["current_weapon"] = game_state_object.unit_object_get_weapon_type(state_player.unit_index).GetDisplayName();
+                    else
+                        player_data["current_weapon"] = "None";
+
+                    // Objective stats
+                    player_data["ctf_scores"] = real_player.game_stats.ctf_scores;
+                    player_data["assault_score"] = real_player.game_stats.assault_score;
+                    player_data["oddball_score"] = real_player.game_stats.oddball_score;
+                    player_data["koth_time"] = real_player.game_stats.koth_kills_as_king;
+                    player_data["territories_taken"] = real_player.game_stats.territories_taken;
+                    player_data["juggernaut_time"] = real_player.game_stats.juggernaut_time;
+
+                    players.Add(player_data);
+                }
+                catch { }
+            }
+
+            players.Sort((a, b) => ((int)b["kills"]).CompareTo((int)a["kills"]));
+
+            return new Dictionary<string, object>
+            {
+                { "team_index", targetTeam },
+                { "team_name", ((e_game_team)targetTeam).GetDisplayName() },
+                { "team_score", teamScore },
+                { "players", players }
+            };
         }
     }
 }

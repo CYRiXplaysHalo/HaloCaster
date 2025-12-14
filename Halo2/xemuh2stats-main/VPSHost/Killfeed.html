@@ -1,9 +1,6 @@
 <!DOCTYPE html>
 <html>
     <head>
-        <script src="websocket_client.js"></script>
-        <script src="config.js"></script>
-        <script src="app-kill-feed.js"></script>
         <style>
             @font-face {
                 font-family: 'HighwayGothic';
@@ -56,24 +53,31 @@
                 }
             }
 
+            @keyframes fadeOut {
+                from { opacity: 1; }
+                to { opacity: 0; }
+            }
+
+            .feed-entry.fading {
+                animation: fadeOut 0.5s ease-out forwards;
+            }
+
             .player-name {
                 font-weight: bold;
                 text-shadow: 1px 1px 0 black, -1px -1px 0 black, 1px -1px 0 black, -1px 1px 0 black;
             }
 
+            .player-name.red { color: #FF6666; }
+            .player-name.blue { color: #6699FF; }
+
             .weapon-icon {
                 height: 20px;
-                filter: drop-shadow(1px 1px 1px black);
+                filter: drop-shadow(1px 1px 1px black) brightness(0) invert(1);
             }
 
             .action-text {
                 color: #CCCCCC;
                 text-shadow: 1px 1px 0 black;
-            }
-
-            .team-name {
-                font-weight: bold;
-                text-shadow: 1px 1px 0 black, -1px -1px 0 black, 1px -1px 0 black, -1px 1px 0 black;
             }
 
             /* Game selector styles */
@@ -172,11 +176,145 @@
         </div>
 
         <div id="kill-feed-container"></div>
+
         <script>
-            // Check for chromakey mode via URL parameter
-            if (new URLSearchParams(window.location.search).has('chromakey')) {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('chromakey')) {
                 document.body.classList.add('chromakey');
             }
+
+            let currentGame = urlParams.get('game') || '1';
+            let lastTimestamp = 0;
+            let seenKillIds = new Set();
+            const MAX_ENTRIES = 5;
+            const FADE_AFTER_MS = 5000;
+
+            // Weapon name to icon mapping
+            function getWeaponIcon(weapon) {
+                const weaponMap = {
+                    '0': 'Magnum', '1': 'SMG', '2': 'BattleRifle', '3': 'Carbine',
+                    '4': 'Shotgun', '5': 'SniperRifle', '6': 'RocketLauncher',
+                    '7': 'BruteShot', '8': 'Needler', '9': 'PlasmaPistol',
+                    '10': 'PlasmaRifle', '11': 'EnergySword', '12': 'BeamRifle',
+                    '13': 'FuelRodGun', '14': 'FragGrenade', '15': 'PlasmaGrenade',
+                    '16': 'Melee', '17': 'Vehicle', '18': 'Turret'
+                };
+                return weaponMap[weapon] || 'Unknown';
+            }
+
+            // Populate game selector
+            async function populateGameSelector() {
+                const gameSelect = document.getElementById('game-select');
+                try {
+                    const response = await fetch('/api/halocaster');
+                    if (response.ok) {
+                        const games = await response.json();
+                        const slots = Object.keys(games).sort();
+
+                        if (slots.length === 0) {
+                            gameSelect.innerHTML = '<option value="">No games</option>';
+                            return;
+                        }
+
+                        gameSelect.innerHTML = slots.map(slot => {
+                            const game = games[slot];
+                            const label = game.label || `Game ${slot}`;
+                            return `<option value="${slot}">${label}</option>`;
+                        }).join('');
+
+                        if (games[currentGame]) {
+                            gameSelect.value = currentGame;
+                        } else if (slots.length > 0) {
+                            currentGame = slots[0];
+                            gameSelect.value = currentGame;
+                        }
+                    }
+                } catch (e) {
+                    gameSelect.innerHTML = '<option value="1">Default</option>';
+                }
+            }
+
+            document.getElementById('game-select').addEventListener('change', (e) => {
+                currentGame = e.target.value;
+                seenKillIds.clear();
+                lastTimestamp = 0;
+                document.getElementById('kill-feed-container').innerHTML = '';
+            });
+
+            // Add kill entry to feed
+            function addKillEntry(kill) {
+                const container = document.getElementById('kill-feed-container');
+
+                const entry = document.createElement('div');
+                entry.className = 'feed-entry';
+                entry.dataset.killId = kill.id;
+
+                const killerTeamClass = kill.killer_team === '0' ? 'red' : 'blue';
+                const victimTeamClass = kill.victim_team === '0' ? 'red' : 'blue';
+                const weaponName = getWeaponIcon(kill.weapon);
+
+                entry.innerHTML = `
+                    <span class="player-name ${killerTeamClass}">${escapeHtml(kill.killer)}</span>
+                    <img class="weapon-icon" src="Weapons/${weaponName}.png" alt="${weaponName}" onerror="this.style.display='none'">
+                    <span class="player-name ${victimTeamClass}">${escapeHtml(kill.victim)}</span>
+                `;
+
+                container.insertBefore(entry, container.firstChild);
+
+                // Remove old entries
+                while (container.children.length > MAX_ENTRIES) {
+                    container.removeChild(container.lastChild);
+                }
+
+                // Set up fade out
+                setTimeout(() => {
+                    entry.classList.add('fading');
+                    setTimeout(() => entry.remove(), 500);
+                }, FADE_AFTER_MS);
+            }
+
+            function escapeHtml(text) {
+                const div = document.createElement('div');
+                div.textContent = text;
+                return div.innerHTML;
+            }
+
+            // Poll for new kills
+            async function fetchKills() {
+                try {
+                    const response = await fetch(`/api/killfeed/${currentGame}?since=${lastTimestamp}`);
+                    if (response.ok) {
+                        const result = await response.json();
+                        if (result.kills && result.kills.length > 0) {
+                            result.kills.forEach(kill => {
+                                if (!seenKillIds.has(kill.id)) {
+                                    seenKillIds.add(kill.id);
+                                    addKillEntry(kill);
+                                    if (kill.timestamp > lastTimestamp) {
+                                        lastTimestamp = kill.timestamp;
+                                    }
+                                }
+                            });
+
+                            // Keep seenKillIds from growing forever
+                            if (seenKillIds.size > 100) {
+                                const arr = Array.from(seenKillIds);
+                                seenKillIds = new Set(arr.slice(-50));
+                            }
+                        }
+                    }
+                } catch (e) {
+                    console.log('Could not fetch killfeed:', e);
+                }
+            }
+
+            // Initialize
+            document.addEventListener('DOMContentLoaded', () => {
+                populateGameSelector();
+                setInterval(populateGameSelector, 30000);
+                // Poll for kills every 250ms for responsiveness
+                setInterval(fetchKills, 250);
+            });
         </script>
     </body>
 </html>

@@ -14,6 +14,12 @@ namespace xemuh2stats
 {
     internal static class Program
     {
+        [DllImport("kernel32.dll")]
+        static extern bool AllocConsole();
+
+        [DllImport("kernel32.dll")]
+        static extern bool FreeConsole();
+
         public static MemoryHandler memory;
         // public static long game_state_address; // Unused
         public static offset_resolver game_state_resolver = new offset_resolver();
@@ -28,6 +34,18 @@ namespace xemuh2stats
         [STAThread]
         static void Main()
         {
+            // Allocate a console window for debug output
+            AllocConsole();
+            Console.WriteLine("=== HaloCaster Debug Console ===");
+
+            // Ensure clean exit when application closes
+            Application.ApplicationExit += (sender, e) =>
+            {
+                Console.WriteLine("=== HaloCaster Shutting Down ===");
+                FreeConsole();
+                Environment.Exit(0);
+            };
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             //object_formatter.register_type("weapon_stats", typeof(weapon_stat.s_weapon_stat));
@@ -37,6 +55,9 @@ namespace xemuh2stats
 
             // Initialize SFTP uploader with configuration
             sftp_uploader.initialize(configurations);
+
+            // Initialize webhook sender with configuration
+            webhook_sender.initialize(configurations);
 
             Application.Run(new Form1());
         }
