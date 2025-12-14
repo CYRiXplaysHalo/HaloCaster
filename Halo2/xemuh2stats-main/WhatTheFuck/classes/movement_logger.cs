@@ -76,6 +76,7 @@ namespace WhatTheFuck.classes
         // Previous state for event detection
         public int PreviousKills { get; set; }
         public int PreviousDeaths { get; set; }
+        public s_medal_stats PreviousMedals { get; set; }
 
         public List<MovementRecord> MovementRecords { get; set; }
 
@@ -233,6 +234,9 @@ namespace WhatTheFuck.classes
                         int kills = realTimePlayer.game_stats.kills;
                         int deaths = realTimePlayer.game_stats.deaths;
 
+                        // Get current medal stats
+                        var currentMedals = medal_stats.get(i);
+
                         // Detect events
                         string eventStr = "";
                         var playerData = _playerMovements[i];
@@ -251,9 +255,18 @@ namespace WhatTheFuck.classes
                             eventStr = string.IsNullOrEmpty(eventStr) ? "DEATH" : eventStr + "|DEATH";
                         }
 
+                        // Detect medal events
+                        var newMedals = DetectMedalChanges(currentMedals, playerData.PreviousMedals);
+                        foreach (var medal in newMedals)
+                        {
+                            string medalEvent = $"MEDAL:{playerData.PlayerName}:{medal}";
+                            eventStr = string.IsNullOrEmpty(eventStr) ? medalEvent : eventStr + "|" + medalEvent;
+                        }
+
                         // Update previous state
                         playerData.PreviousKills = kills;
                         playerData.PreviousDeaths = deaths;
+                        playerData.PreviousMedals = currentMedals;
 
                         // Only record if position is valid (not zero vector)
                         if (position != Vector3.Zero)
@@ -320,6 +333,41 @@ namespace WhatTheFuck.classes
 
             var recent = kills.LastOrDefault(k => (DateTime.Now - k.time).TotalSeconds < 2);
             return recent.victim;
+        }
+
+        /// <summary>
+        /// Detect medal changes and return list of newly awarded medals
+        /// </summary>
+        private static List<string> DetectMedalChanges(s_medal_stats current, s_medal_stats previous)
+        {
+            var newMedals = new List<string>();
+
+            if (current.double_kill > previous.double_kill) newMedals.Add("DoubleKill");
+            if (current.triple_kill > previous.triple_kill) newMedals.Add("TripleKill");
+            if (current.killtacular > previous.killtacular) newMedals.Add("Killtacular");
+            if (current.kill_frenzy > previous.kill_frenzy) newMedals.Add("KillFrenzy");
+            if (current.killtrocity > previous.killtrocity) newMedals.Add("Killtrocity");
+            if (current.killamanjaro > previous.killamanjaro) newMedals.Add("Killamanjaro");
+            if (current.sniper_kill > previous.sniper_kill) newMedals.Add("SniperKill");
+            if (current.road_kill > previous.road_kill) newMedals.Add("RoadKill");
+            if (current.bone_cracker > previous.bone_cracker) newMedals.Add("BoneCracker");
+            if (current.assassin > previous.assassin) newMedals.Add("Assassin");
+            if (current.vehicle_destroyed > previous.vehicle_destroyed) newMedals.Add("VehicleDestroyed");
+            if (current.car_jacking > previous.car_jacking) newMedals.Add("CarJacking");
+            if (current.stick_it > previous.stick_it) newMedals.Add("StickIt");
+            if (current.killing_spree > previous.killing_spree) newMedals.Add("KillingSpree");
+            if (current.running_riot > previous.running_riot) newMedals.Add("RunningRiot");
+            if (current.rampage > previous.rampage) newMedals.Add("Rampage");
+            if (current.beserker > previous.beserker) newMedals.Add("Beserker");
+            if (current.over_kill > previous.over_kill) newMedals.Add("OverKill");
+            if (current.flag_taken > previous.flag_taken) newMedals.Add("FlagTaken");
+            if (current.flag_carrier_kill > previous.flag_carrier_kill) newMedals.Add("FlagCarrierKill");
+            if (current.flag_returned > previous.flag_returned) newMedals.Add("FlagReturned");
+            if (current.bomb_planted > previous.bomb_planted) newMedals.Add("BombPlanted");
+            if (current.bomb_carrier_kill > previous.bomb_carrier_kill) newMedals.Add("BombCarrierKill");
+            if (current.bomb_returned > previous.bomb_returned) newMedals.Add("BombReturned");
+
+            return newMedals;
         }
 
         /// <summary>
