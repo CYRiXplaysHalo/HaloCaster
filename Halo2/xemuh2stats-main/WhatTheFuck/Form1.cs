@@ -571,9 +571,66 @@ namespace xemuh2stats
             }
 
             var variant = useCache ? Program.variant_details_cache : variant_details.get();
-            for (int i = 0; i < player_count && i < players_table.Rows.Count; i++)
+
+            // Collect all players with their data
+            var playerDataList = new List<(s_real_time_player_stats player, int score, int index)>();
+            for (int i = 0; i < player_count; i++)
             {
                 var player = useCache ? real_time_cache[i] : real_time_player_stats.get(i);
+                int score = GetPlayerScore(player, variant.game_type);
+                playerDataList.Add((player, score, i));
+            }
+
+            // Determine if FFA (more than 2 unique teams)
+            var uniqueTeams = playerDataList.Select(p => p.player.player.team_index).Distinct().ToList();
+            bool isFFA = uniqueTeams.Count > 2;
+
+            // Sort players
+            List<(s_real_time_player_stats player, int score, int index)> sortedPlayers;
+            if (isFFA)
+            {
+                // FFA: Sort by score descending
+                sortedPlayers = playerDataList.OrderByDescending(p => p.score).ToList();
+            }
+            else
+            {
+                // Team game: Red first, then Blue, sorted by score within teams
+                sortedPlayers = playerDataList
+                    .OrderBy(p => p.player.player.team_index == e_game_team._game_team_red ? 0 : 1)
+                    .ThenByDescending(p => p.score)
+                    .ToList();
+            }
+
+            // Define team colors
+            Color redTeamBg = Color.FromArgb(139, 0, 0);      // Dark red
+            Color blueTeamBg = Color.FromArgb(0, 0, 139);     // Dark blue
+            Color ffaBg = Color.White;
+            Color teamTextColor = Color.White;
+            Color ffaTextColor = Color.Black;
+
+            // Render sorted players
+            for (int rowIndex = 0; rowIndex < sortedPlayers.Count && rowIndex < players_table.Rows.Count; rowIndex++)
+            {
+                var (player, score, originalIndex) = sortedPlayers[rowIndex];
+                var row = players_table.Rows[rowIndex];
+
+                // Set row colors based on team/FFA
+                Color bgColor;
+                Color textColor;
+                if (isFFA)
+                {
+                    bgColor = ffaBg;
+                    textColor = ffaTextColor;
+                }
+                else
+                {
+                    bgColor = player.player.team_index == e_game_team._game_team_red ? redTeamBg : blueTeamBg;
+                    textColor = teamTextColor;
+                }
+
+                // Apply colors to row
+                row.DefaultCellStyle.BackColor = bgColor;
+                row.DefaultCellStyle.ForeColor = textColor;
 
                 // Load emblem image (wrapped in try-catch to prevent crashes)
                 try
@@ -588,90 +645,122 @@ namespace xemuh2stats
                     Image emblem = GetEmblemImage(primaryColor, secondaryColor, tertiaryColor, quaternaryColor, emblemForeground, emblemBackground);
                     if (emblem != null)
                     {
-                        players_table.Rows[i].Cells[0].Value = emblem;
+                        row.Cells[0].Value = emblem;
                     }
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"Error setting emblem for player {i}: {ex.Message}");
+                    Console.WriteLine($"Error setting emblem for player {originalIndex}: {ex.Message}");
                 }
 
-                players_table.Rows[i].Cells[1].Value = player.GetPlayerName();
-                players_table.Rows[i].Cells[2].Value = player.player.team_index.GetDisplayName();
+                row.Cells[1].Value = player.GetPlayerName();
+                row.Cells[2].Value = player.player.team_index.GetDisplayName();
 
+                // Set score display based on game type
                 switch (variant.game_type)
                 {
                     case game_type.capture_the_flag:
-                        players_table.Rows[i].Cells[3].Value = player.game_stats.ctf_scores;
+                        row.Cells[3].Value = player.game_stats.ctf_scores;
                         break;
                     case game_type.slayer:
-                        players_table.Rows[i].Cells[3].Value = player.game_stats.kills;
+                        row.Cells[3].Value = player.game_stats.kills;
                         break;
                     case game_type.oddball:
                         if (player.game_stats.oddball_score > 0)
                         {
                             try
                             {
-                                players_table.Rows[i].Cells[3].Value =
+                                row.Cells[3].Value =
                                     TimeSpan.FromSeconds(player.game_stats.oddball_score).ToString("mm:ss");
                             }
                             catch (Exception)
                             {
-                                players_table.Rows[i].Cells[3].Value = player.game_stats.oddball_score;
+                                row.Cells[3].Value = player.game_stats.oddball_score;
                             }
                         }
-
                         break;
                     case game_type.king_of_the_hill:
-                    {
                         try
                         {
-                            players_table.Rows[i].Cells[3].Value =
+                            row.Cells[3].Value =
                                 TimeSpan.FromSeconds(player.game_stats.oddball_score).ToString("mm:ss");
                         }
                         catch (Exception)
                         {
-                            players_table.Rows[i].Cells[3].Value = player.game_stats.oddball_score;
+                            row.Cells[3].Value = player.game_stats.oddball_score;
                         }
-                    }
                         break;
                     case game_type.juggernaut:
-                        players_table.Rows[i].Cells[3].Value = player.game_stats.kills_as_juggernaut;
+                        row.Cells[3].Value = player.game_stats.kills_as_juggernaut;
                         break;
                     case game_type.territories:
-                    {
                         try
                         {
-                            players_table.Rows[i].Cells[3].Value =
+                            row.Cells[3].Value =
                                 TimeSpan.FromSeconds(player.game_stats.oddball_score).ToString("mm:ss");
                         }
                         catch (Exception)
                         {
-                            players_table.Rows[i].Cells[3].Value = player.game_stats.oddball_score;
+                            row.Cells[3].Value = player.game_stats.oddball_score;
                         }
-                    }
                         break;
                     case game_type.assault:
-                        players_table.Rows[i].Cells[3].Value = player.game_stats.assault_score;
+                        row.Cells[3].Value = player.game_stats.assault_score;
                         break;
                     default:
-                        players_table.Rows[i].Cells[3].Value = player.game_stats.kills;
+                        row.Cells[3].Value = player.game_stats.kills;
                         break;
                 }
 
-                players_table.Rows[i].Cells[4].Value = player.game_stats.kills;
-                players_table.Rows[i].Cells[5].Value = player.game_stats.deaths;
-                players_table.Rows[i].Cells[6].Value = player.game_stats.assists;
+                row.Cells[4].Value = player.game_stats.kills;
+                row.Cells[5].Value = player.game_stats.deaths;
+                row.Cells[6].Value = player.game_stats.assists;
                 if (player.game_stats.deaths > 0)
                 {
-                    float kda = (float) (player.game_stats.kills + player.game_stats.assists) /
+                    float kda = (float)(player.game_stats.kills + player.game_stats.assists) /
                                 player.game_stats.deaths;
-                    players_table.Rows[i].Cells[7].Value = Math.Round(kda, 3);
+                    row.Cells[7].Value = Math.Round(kda, 3);
                 }
                 else
                 {
-                    players_table.Rows[i].Cells[7].Value = player.game_stats.kills + player.game_stats.assists;
+                    row.Cells[7].Value = player.game_stats.kills + player.game_stats.assists;
                 }
+            }
+
+            // Clear any remaining rows
+            for (int rowIndex = sortedPlayers.Count; rowIndex < players_table.Rows.Count; rowIndex++)
+            {
+                var row = players_table.Rows[rowIndex];
+                row.DefaultCellStyle.BackColor = Color.White;
+                row.DefaultCellStyle.ForeColor = Color.Black;
+                for (int col = 0; col < row.Cells.Count; col++)
+                {
+                    row.Cells[col].Value = null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Get the score for a player based on game type (for sorting)
+        /// </summary>
+        private int GetPlayerScore(s_real_time_player_stats player, game_type gameType)
+        {
+            switch (gameType)
+            {
+                case game_type.capture_the_flag:
+                    return player.game_stats.ctf_scores;
+                case game_type.slayer:
+                    return player.game_stats.kills;
+                case game_type.oddball:
+                case game_type.king_of_the_hill:
+                case game_type.territories:
+                    return player.game_stats.oddball_score;
+                case game_type.juggernaut:
+                    return player.game_stats.kills_as_juggernaut;
+                case game_type.assault:
+                    return player.game_stats.assault_score;
+                default:
+                    return player.game_stats.kills;
             }
         }
 
