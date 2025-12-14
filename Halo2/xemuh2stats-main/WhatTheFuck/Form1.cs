@@ -602,11 +602,11 @@ namespace xemuh2stats
             }
 
             // Define team colors
-            Color redTeamBg = Color.FromArgb(139, 0, 0);      // Dark red
-            Color blueTeamBg = Color.FromArgb(0, 0, 139);     // Dark blue
-            Color ffaBg = Color.White;
-            Color teamTextColor = Color.White;
-            Color ffaTextColor = Color.Black;
+            System.Drawing.Color redTeamBg = System.Drawing.Color.FromArgb(139, 0, 0);      // Dark red
+            System.Drawing.Color blueTeamBg = System.Drawing.Color.FromArgb(0, 0, 139);     // Dark blue
+            System.Drawing.Color ffaBg = System.Drawing.Color.White;
+            System.Drawing.Color teamTextColor = System.Drawing.Color.White;
+            System.Drawing.Color ffaTextColor = System.Drawing.Color.Black;
 
             // Render sorted players
             for (int rowIndex = 0; rowIndex < sortedPlayers.Count && rowIndex < players_table.Rows.Count; rowIndex++)
@@ -615,8 +615,8 @@ namespace xemuh2stats
                 var row = players_table.Rows[rowIndex];
 
                 // Set row colors based on team/FFA
-                Color bgColor;
-                Color textColor;
+                System.Drawing.Color bgColor;
+                System.Drawing.Color textColor;
                 if (isFFA)
                 {
                     bgColor = ffaBg;
@@ -731,8 +731,8 @@ namespace xemuh2stats
             for (int rowIndex = sortedPlayers.Count; rowIndex < players_table.Rows.Count; rowIndex++)
             {
                 var row = players_table.Rows[rowIndex];
-                row.DefaultCellStyle.BackColor = Color.White;
-                row.DefaultCellStyle.ForeColor = Color.Black;
+                row.DefaultCellStyle.BackColor = System.Drawing.Color.White;
+                row.DefaultCellStyle.ForeColor = System.Drawing.Color.Black;
                 for (int col = 0; col < row.Cells.Count; col++)
                 {
                     row.Cells[col].Value = null;
@@ -754,7 +754,7 @@ namespace xemuh2stats
                 case game_type.oddball:
                 case game_type.king_of_the_hill:
                 case game_type.territories:
-                    return player.game_stats.oddball_score;
+                    return (int)player.game_stats.oddball_score;
                 case game_type.juggernaut:
                     return player.game_stats.kills_as_juggernaut;
                 case game_type.assault:
