@@ -573,7 +573,7 @@ namespace xemuh2stats
             var variant = useCache ? Program.variant_details_cache : variant_details.get();
 
             // Collect all players with their data
-            var playerDataList = new List<(s_real_time_player_stats player, int score, int index)>();
+            var playerDataList = new List<(real_time_player_stats player, int score, int index)>();
             for (int i = 0; i < player_count; i++)
             {
                 var player = useCache ? real_time_cache[i] : real_time_player_stats.get(i);
@@ -586,7 +586,7 @@ namespace xemuh2stats
             bool isFFA = uniqueTeams.Count > 2;
 
             // Sort players
-            List<(s_real_time_player_stats player, int score, int index)> sortedPlayers;
+            List<(real_time_player_stats player, int score, int index)> sortedPlayers;
             if (isFFA)
             {
                 // FFA: Sort by score descending
@@ -743,7 +743,7 @@ namespace xemuh2stats
         /// <summary>
         /// Get the score for a player based on game type (for sorting)
         /// </summary>
-        private int GetPlayerScore(s_real_time_player_stats player, game_type gameType)
+        private int GetPlayerScore(real_time_player_stats player, game_type gameType)
         {
             switch (gameType)
             {
