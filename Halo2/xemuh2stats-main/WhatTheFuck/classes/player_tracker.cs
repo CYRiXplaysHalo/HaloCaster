@@ -66,6 +66,7 @@ namespace WhatTheFuck.classes
             {
                 fallbackMac = GenerateFallbackMac(playerName);
                 _fallbackMacCache[xboxId] = fallbackMac;
+                Console.WriteLine($"[PlayerTracker] Generated fallback MAC {fallbackMac} for {playerName} (real MAC was empty)");
             }
             return fallbackMac;
         }
