@@ -931,9 +931,9 @@
             this.obs_host_text_box.Name = "obs_host_text_box";
             this.obs_host_text_box.Size = new System.Drawing.Size(100, 20);
             this.obs_host_text_box.TabIndex = 0;
-            // 
+            //
             // main_timer
-            // 
+            //
             this.main_timer.Enabled = true;
             this.main_timer.Tick += new System.EventHandler(this.main_timer_Tick);
             // 
