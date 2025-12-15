@@ -124,6 +124,7 @@ namespace WhatTheFuck.classes
 
         /// <summary>
         /// Attempt to connect to the remote listener. Called on start and retried during broadcast.
+        /// Uses 100ms timeout to avoid blocking the main timer tick.
         /// </summary>
         private static void try_connect()
         {
@@ -137,9 +138,17 @@ namespace WhatTheFuck.classes
                 try { _tcpClient?.Close(); } catch { }
                 try { _udpClient?.Close(); } catch { }
 
-                // Connect as TCP client to the receiver
+                // Connect as TCP client to the receiver with 100ms timeout
+                // This prevents blocking the main timer tick if no listener is available
                 _tcpClient = new TcpClient();
-                _tcpClient.Connect(_targetIp, _port);
+                var connectTask = _tcpClient.ConnectAsync(_targetIp, _port);
+                if (!connectTask.Wait(100)) // 100ms timeout
+                {
+                    // Connection timed out - clean up and return
+                    try { _tcpClient?.Close(); } catch { }
+                    _tcpClient = null;
+                    return;
+                }
                 _tcpStream = _tcpClient.GetStream();
 
                 // Also set up UDP for broadcast
@@ -152,11 +161,9 @@ namespace WhatTheFuck.classes
                 _tcpStream.Write(headerBytes, 0, headerBytes.Length);
                 _udpClient.Send(headerBytes, headerBytes.Length);
 
-                Console.WriteLine($"Telemetry client connected to {_targetIp}:{_port} (TCP + UDP)");
             }
-            catch (Exception ex)
+            catch
             {
-                Console.WriteLine($"Telemetry connection pending (no listener at {_targetIp}:{_port}): {ex.Message}");
                 // Clean up on failure - will retry next broadcast
                 try { _tcpClient?.Close(); } catch { }
                 try { _udpClient?.Close(); } catch { }
@@ -295,20 +302,13 @@ namespace WhatTheFuck.classes
                                 _tcpStream.Write(dataBytes, 0, dataBytes.Length);
                             }
                         }
-                        catch (Exception ex)
+                        catch
                         {
-                            Console.WriteLine($"TCP send error: {ex.Message}");
-                            // Try to reconnect
-                            try
-                            {
-                                _tcpStream?.Close();
-                                _tcpClient?.Close();
-                                _tcpClient = new TcpClient();
-                                _tcpClient.Connect(_targetIp, _port);
-                                _tcpStream = _tcpClient.GetStream();
-                                Console.WriteLine("TCP reconnected");
-                            }
-                            catch { }
+                            // Mark as disconnected - will reconnect on next broadcast via try_connect()
+                            try { _tcpStream?.Close(); } catch { }
+                            try { _tcpClient?.Close(); } catch { }
+                            _tcpClient = null;
+                            _tcpStream = null;
                         }
 
                         // Also send via UDP
