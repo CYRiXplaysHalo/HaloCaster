@@ -83,6 +83,7 @@ namespace WhatTheFuck.classes
             "IsCrouching,CrouchBlend,IsAirborne,AirborneTicks," +
             "WeaponSlot,CurrentWeapon,FragGrenades,PlasmaGrenades," +
             "Kills,Deaths,Assists," +
+            "Score,RedTeamScore,BlueTeamScore," +
             "Event";
 
         /// <summary>
@@ -98,6 +99,7 @@ namespace WhatTheFuck.classes
             "IsCrouching,CrouchBlend,IsAirborne,AirborneTicks," +
             "WeaponSlot,CurrentWeapon,FragGrenades,PlasmaGrenades," +
             "Kills,Deaths,Assists," +
+            "Score,RedTeamScore,BlueTeamScore," +
             "Event";
 
         public static void set_bind_ip(string ip) => _targetIp = ip;
@@ -475,6 +477,13 @@ namespace WhatTheFuck.classes
             // Detect events by comparing to previous state
             string eventStr = DetectEvents(xboxId, actionStates, totalShotsFired, kills, deaths, medals, isDead);
 
+            // Get player score (game-type dependent)
+            int score = GetPlayerScore(realTimePlayer);
+
+            // Get team scores
+            int redTeamScore = 0, blueTeamScore = 0;
+            GetTeamScores(out redTeamScore, out blueTeamScore);
+
             // Build CSV line
             return string.Format(
                 "{0},{1},{2},{3},{4},{5},{6}," +      // Timestamp, Map, GameType, Name, Team, XboxId, MachineId
@@ -486,7 +495,8 @@ namespace WhatTheFuck.classes
                 "{28},{29:F3},{30},{31}," +           // Crouch, CrouchBlend, Airborne, AirborneTicks
                 "{32},{33},{34},{35}," +              // WeaponSlot, Weapon, Frags, Plasmas
                 "{36},{37},{38}," +                   // Kills, Deaths, Assists
-                "{39}",                               // Event
+                "{39},{40},{41}," +                   // Score, RedTeamScore, BlueTeamScore
+                "{42}",                               // Event
                 timestamp, Escape(mapName), Escape(gameType), Escape(playerName), team, xboxId, machineId,
                 emblemFg, emblemBg, colorPrimary, colorSecondary, colorTertiary, colorQuaternary,
                 position.X, position.Y, position.Z,
@@ -499,7 +509,67 @@ namespace WhatTheFuck.classes
                 actionStates.weaponSlot, Escape(actionStates.currentWeapon),
                 actionStates.fragGrenades, actionStates.plasmaGrenades,
                 kills, deaths, assists,
+                score, redTeamScore, blueTeamScore,
                 eventStr);
+        }
+
+        /// <summary>
+        /// Get player score based on game type
+        /// </summary>
+        private static int GetPlayerScore(real_time_player_stats player)
+        {
+            try
+            {
+                var gameType = Program.variant_details_cache.game_type_name?.ToLower() ?? "";
+
+                if (gameType.Contains("ctf") || gameType.Contains("capture"))
+                    return player.game_stats.ctf_scores;
+                if (gameType.Contains("assault") || gameType.Contains("bomb"))
+                    return player.game_stats.assault_score;
+                if (gameType.Contains("oddball") || gameType.Contains("ball"))
+                    return (int)player.game_stats.oddball_score;
+                if (gameType.Contains("king") || gameType.Contains("koth"))
+                    return player.game_stats.koth_kills_as_king;
+                if (gameType.Contains("territories"))
+                    return player.game_stats.territories_taken;
+                if (gameType.Contains("juggernaut"))
+                    return player.game_stats.juggernaut_time;
+
+                // Default to kills for slayer and other modes
+                return player.game_stats.kills;
+            }
+            catch
+            {
+                return player.game_stats.kills;
+            }
+        }
+
+        /// <summary>
+        /// Get team scores for Red (team 0) and Blue (team 1)
+        /// </summary>
+        private static void GetTeamScores(out int redScore, out int blueScore)
+        {
+            redScore = 0;
+            blueScore = 0;
+
+            try
+            {
+                int playerCount = Program.memory.ReadInt(Program.game_state_resolver["game_state_players"].address + 0x3C);
+
+                for (int i = 0; i < playerCount; i++)
+                {
+                    var player = real_time_player_stats.get(i);
+                    if (string.IsNullOrEmpty(player.player_name)) continue;
+
+                    int playerScore = GetPlayerScore(player);
+
+                    if (player.team == e_game_team._game_team_red)
+                        redScore += playerScore;
+                    else if (player.team == e_game_team._game_team_blue)
+                        blueScore += playerScore;
+                }
+            }
+            catch { }
         }
 
         private static string DetectEvents(string playerId,
