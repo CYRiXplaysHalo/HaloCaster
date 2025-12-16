@@ -558,14 +558,15 @@ namespace WhatTheFuck.classes
 
                 for (int i = 0; i < playerCount; i++)
                 {
-                    var player = real_time_player_stats.get(i);
-                    if (string.IsNullOrEmpty(player.player_name)) continue;
+                    string playerName = game_state_player.name(i);
+                    if (string.IsNullOrEmpty(playerName)) continue;
 
+                    var player = real_time_player_stats.get(i);
                     int playerScore = GetPlayerScore(player);
 
-                    if (player.team == e_game_team._game_team_red)
+                    if (player.player.team_index == e_game_team._game_team_red)
                         redScore += playerScore;
-                    else if (player.team == e_game_team._game_team_blue)
+                    else if (player.player.team_index == e_game_team._game_team_blue)
                         blueScore += playerScore;
                 }
             }
