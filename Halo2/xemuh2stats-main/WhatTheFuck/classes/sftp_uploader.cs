@@ -267,7 +267,7 @@ namespace xemuh2stats.classes
 
             if (string.IsNullOrWhiteSpace(host) || string.IsNullOrWhiteSpace(username))
             {
-                Console.WriteLine("[SFTP] Host or username not configured");
+                // Silently return if SFTP not configured
                 return;
             }
 
