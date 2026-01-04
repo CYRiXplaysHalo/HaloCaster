@@ -613,6 +613,7 @@ namespace xemuh2stats
             {
                 var (player, score, originalIndex) = sortedPlayers[rowIndex];
                 var row = players_table.Rows[rowIndex];
+                row.Visible = true;
 
                 // Set row colors based on team/FFA
                 System.Drawing.Color bgColor;
@@ -727,16 +728,11 @@ namespace xemuh2stats
                 }
             }
 
-            // Clear any remaining rows
+            // Hide any remaining rows (no players)
             for (int rowIndex = sortedPlayers.Count; rowIndex < players_table.Rows.Count; rowIndex++)
             {
                 var row = players_table.Rows[rowIndex];
-                row.DefaultCellStyle.BackColor = System.Drawing.Color.White;
-                row.DefaultCellStyle.ForeColor = System.Drawing.Color.Black;
-                for (int col = 0; col < row.Cells.Count; col++)
-                {
-                    row.Cells[col].Value = null;
-                }
+                row.Visible = false;
             }
         }
 

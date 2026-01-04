@@ -412,14 +412,11 @@ public class QmpProxy
 
         var response = RunCmd(cmd);
         var rawResponse = response["return"].ToString();
-        Console.WriteLine($"DEBUG QMP gpa2hva(0x{addr:X}) raw response: '{rawResponse}'");
 
         var lines = rawResponse.Replace("\r", "").Split('\n');
         var dataString = string.Join(" ",
             Array.ConvertAll(lines,
                 l => l.Contains(" is ") ? l.Split(new[] {" is "}, StringSplitOptions.None)[1] : string.Empty)).Trim();
-
-        Console.WriteLine($"DEBUG QMP gpa2hva parsed dataString: '{dataString}'");
 
         if (string.IsNullOrEmpty(dataString))
         {
@@ -430,7 +427,6 @@ public class QmpProxy
         try
         {
             var result = Convert.ToUInt64(dataString, 16);
-            Console.WriteLine($"DEBUG QMP gpa2hva result: 0x{result:X}");
             return result;
         }
         catch (Exception ex)
@@ -470,18 +466,14 @@ public class QmpProxy
 
         var response = RunCmd(cmd);
         var rawResponse = response["return"].ToString();
-        Console.WriteLine($"DEBUG QMP gva2gpa(0x{addr:X}) raw response: '{rawResponse}'");
 
         var lines = rawResponse.Replace("\r", "").Split('\n');
         var dataString = string.Join(" ",
             Array.ConvertAll(lines,
                 l => l.Contains("gpa: ") ? l.Split(new[] {"gpa: "}, StringSplitOptions.None)[1].Replace("0x","") : string.Empty)).Trim();
 
-        Console.WriteLine($"DEBUG QMP gva2gpa parsed dataString: '{dataString}'");
-
         if (ulong.TryParse(dataString, System.Globalization.NumberStyles.HexNumber, null, out ulong result))
         {
-            Console.WriteLine($"DEBUG QMP gva2gpa result: 0x{result:X}");
             return result;
         }
         else
