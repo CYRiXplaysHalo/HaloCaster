@@ -478,9 +478,6 @@ public class QmpProxy
         }
         else
         {
-            // Log the actual response for debugging
-            Console.WriteLine($"Error converting GVA 0x{addr:X} to GPA. Response: {rawResponse}");
-
             // Check for specific error responses
             if (rawResponse.Contains("Unmapped"))
             {
