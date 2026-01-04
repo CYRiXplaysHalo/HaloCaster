@@ -949,8 +949,6 @@ namespace xemuh2stats
             var game_engine_addr = Program.qmp.Translate(Program.memory.ReadUInt(Program.exec_resolver["game_engine_globals"].address));
             var game_state_offset = Program.memory.ReadUInt(Program.exec_resolver["tags"].address);
 
-            Console.WriteLine($"DEBUG: game_state_offset (tags value) = 0x{game_state_offset:X}");
-
             UpdateHookStatus($"Step 5d: Waiting for game to load... (tags=0x{game_state_offset:X})");
 
             int waitAttempts = 0;
