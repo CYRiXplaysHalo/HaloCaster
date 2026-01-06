@@ -734,7 +734,14 @@ namespace WhatTheFuck.classes
                 {
                     // FFA mode: all players in one list with individual colors
                     var allPlayers = build_ffa_data(player_count, gameType);
-                    sftp_uploader.push_scoreboard_to_vps(allPlayers, null, gameType.ToString() + "_FFA", mapName);
+                    var emptyTeam = new Dictionary<string, object>
+                    {
+                        { "team_index", -1 },
+                        { "team_name", "" },
+                        { "team_score", 0 },
+                        { "players", new List<Dictionary<string, object>>() }
+                    };
+                    sftp_uploader.push_scoreboard_to_vps(allPlayers, emptyTeam, gameType.ToString() + "_FFA", mapName);
                 }
                 else
                 {
