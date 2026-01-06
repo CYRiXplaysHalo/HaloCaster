@@ -714,42 +714,10 @@ namespace WhatTheFuck.classes
                 var gameType = Program.variant_details_cache.game_type;
                 string mapName = Program.variant_details_cache.map_name ?? "";
 
-                // Check if FFA by counting unique teams
-                HashSet<int> uniqueTeams = new HashSet<int>();
-                for (int i = 0; i < player_count; i++)
-                {
-                    try
-                    {
-                        var player = real_time_player_stats.get(i);
-                        string name = player.GetPlayerName();
-                        if (!string.IsNullOrWhiteSpace(name))
-                            uniqueTeams.Add((int)player.player.team_index);
-                    }
-                    catch { }
-                }
-
-                bool isFFA = uniqueTeams.Count > 2;
-
-                if (isFFA)
-                {
-                    // FFA mode: all players in one list with individual colors
-                    var allPlayers = build_ffa_data(player_count, gameType);
-                    var emptyTeam = new Dictionary<string, object>
-                    {
-                        { "team_index", -1 },
-                        { "team_name", "" },
-                        { "team_score", 0 },
-                        { "players", new List<Dictionary<string, object>>() }
-                    };
-                    sftp_uploader.push_scoreboard_to_vps(allPlayers, emptyTeam, gameType.ToString() + "_FFA", mapName);
-                }
-                else
-                {
-                    // Team mode: red vs blue
-                    var redTeam = build_team_data(0, player_count, gameType);
-                    var blueTeam = build_team_data(1, player_count, gameType);
-                    sftp_uploader.push_scoreboard_to_vps(redTeam, blueTeam, gameType.ToString(), mapName);
-                }
+                // Build red and blue teams (FFA support can be added later)
+                var redTeam = build_team_data(0, player_count, gameType);
+                var blueTeam = build_team_data(1, player_count, gameType);
+                sftp_uploader.push_scoreboard_to_vps(redTeam, blueTeam, gameType.ToString(), mapName);
             }
             catch
             {
