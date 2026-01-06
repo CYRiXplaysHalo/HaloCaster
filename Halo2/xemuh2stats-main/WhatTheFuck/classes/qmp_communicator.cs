@@ -333,9 +333,6 @@ public class QmpProxy
         {
             cmdCounter = 0;
             cmdCounterReset = DateTime.Now;
-
-            Console.WriteLine(JsonConvert.SerializeObject(cmd));
-            Debug.WriteLine(Environment.StackTrace);
         }
 
         var resp = _qmp.CmdObj((Dictionary<string, object>) cmd);
