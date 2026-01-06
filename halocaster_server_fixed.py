@@ -11,6 +11,7 @@ import os
 app = Flask(__name__)
 
 games = {}
+scoreboards = {}
 next_slot = 1
 ws_connections = {}
 
@@ -33,7 +34,6 @@ async def connect_to_game_server(slot, host, port):
                             games[slot]['scores'] = data.get('scores', {})
                             games[slot]['game_data'] = data
                             games[slot]['last_seen'] = time.time()
-                            print(f"[WS] Slot {slot}: {games[slot]['map']} - {len(games[slot]['player_names'])} players", flush=True)
                     except json.JSONDecodeError as e:
                         print(f"[WS] JSON error: {e}", flush=True)
         except Exception as e:
@@ -77,6 +77,48 @@ def register():
     start_ws_client(slot, host, port)
     return jsonify({'slot': slot, 'status': 'registered'})
 
+@app.route('/webhook/scoreboard', methods=['POST'])
+def update_scoreboard():
+    global next_slot
+    data = request.json or {}
+    host = data.get('host', request.remote_addr)
+
+    slot = None
+    for s, game in games.items():
+        if game['host'] == host:
+            slot = s
+            break
+
+    if not slot:
+        slot = str(next_slot)
+        next_slot += 1
+        games[slot] = {
+            'host': host, 'port': '3333', 'player_names': [], 'map': '',
+            'scores': {}, 'game_data': {}, 'label': f'Game {slot}', 'last_seen': time.time()
+        }
+        print(f"[SCOREBOARD] Auto-registered slot {slot} for {host}", flush=True)
+
+    scoreboards[slot] = {
+        'red_team': data.get('red_team', {}),
+        'blue_team': data.get('blue_team', {}),
+        'game_type': data.get('game_type', ''),
+        'map_name': data.get('map_name', ''),
+        'last_updated': time.time()
+    }
+
+    games[slot]['last_seen'] = time.time()
+    games[slot]['map'] = data.get('map_name', '')
+
+    red_players = [p.get('name', '') for p in data.get('red_team', {}).get('players', [])]
+    blue_players = [p.get('name', '') for p in data.get('blue_team', {}).get('players', [])]
+    all_players = red_players + blue_players
+    if all_players:
+        games[slot]['label'] = ', '.join(all_players[:4])
+        if len(all_players) > 4:
+            games[slot]['label'] += f' +{len(all_players) - 4}'
+
+    return jsonify({'status': 'ok', 'slot': slot})
+
 @app.route('/webhook/game', methods=['POST'])
 def game_end():
     print(f"[WEBHOOK] Game end webhook received from {request.remote_addr}", flush=True)
@@ -111,9 +153,20 @@ def get_all_games():
 
 @app.route('/api/scoreboard/<slot>', methods=['GET'])
 def get_scoreboard(slot):
-    if slot in games:
-        return jsonify(games[slot])
-    return jsonify({'error': 'not found'}), 404
+    if slot in scoreboards:
+        if time.time() - scoreboards[slot].get('last_updated', 0) > 30:
+            return jsonify({'status': 'stale', 'data': scoreboards[slot]})
+        return jsonify({'status': 'ok', 'data': scoreboards[slot]})
+    return jsonify({'status': 'no_data'}), 404
+
+@app.route('/api/scoreboard', methods=['GET'])
+def get_all_scoreboards():
+    now = time.time()
+    active = {}
+    for slot, data in scoreboards.items():
+        if now - data.get('last_updated', 0) < 300:
+            active[slot] = data
+    return jsonify(active)
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8085, threaded=True)
