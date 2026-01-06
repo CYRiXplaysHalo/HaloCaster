@@ -33,7 +33,7 @@ namespace xemuh2stats.classes
 
         // Rate limiting for scoreboard pushes
         private static DateTime _lastScoreboardPush = DateTime.MinValue;
-        private static readonly TimeSpan _scoreboardPushInterval = TimeSpan.FromMilliseconds(500); // 2Hz max
+        private static readonly TimeSpan _scoreboardPushInterval = TimeSpan.FromMilliseconds(100); // 10Hz max
         private static DateTime _lastScoreboardError = DateTime.MinValue;
         private static int _scoreboardErrorCount = 0;
 
