@@ -76,6 +76,26 @@
                 background-color: #4169A8;
             }
 
+            /* FFA player colors (Halo 2 armor colors) */
+            .player-row.color-0 { background-color: #DDDDDD; color: #111; } /* White */
+            .player-row.color-1 { background-color: #6B7B8C; } /* Steel */
+            .player-row.color-2 { background-color: #B32B2B; } /* Red */
+            .player-row.color-3 { background-color: #E07020; } /* Orange */
+            .player-row.color-4 { background-color: #C9A227; } /* Gold */
+            .player-row.color-5 { background-color: #6B8E23; } /* Olive */
+            .player-row.color-6 { background-color: #228B22; } /* Green */
+            .player-row.color-7 { background-color: #8FBC8F; } /* Sage */
+            .player-row.color-8 { background-color: #00CED1; color: #111; } /* Cyan */
+            .player-row.color-9 { background-color: #008B8B; } /* Teal */
+            .player-row.color-10 { background-color: #4169E1; } /* Cobalt */
+            .player-row.color-11 { background-color: #1E3F66; } /* Blue */
+            .player-row.color-12 { background-color: #8A2BE2; } /* Violet */
+            .player-row.color-13 { background-color: #6A0DAD; } /* Purple */
+            .player-row.color-14 { background-color: #FF69B4; } /* Pink */
+            .player-row.color-15 { background-color: #DC143C; } /* Crimson */
+            .player-row.color-16 { background-color: #8B4513; } /* Brown */
+            .player-row.color-17 { background-color: #D2B48C; color: #111; } /* Tan */
+
             .player-emblem {
                 width: 22px;
                 height: 22px;
@@ -372,6 +392,9 @@
                 const blueTeamData = data.blue_team || {};
                 const gameType = data.game_type || '';
 
+                // Check if FFA mode (game_type ends with _FFA or red_team has is_ffa flag)
+                const isFFA = gameType.includes('_FFA') || redTeamData.is_ffa === true;
+
                 // Check if we have any players to show
                 const redPlayers = redTeamData.players || [];
                 const bluePlayers = blueTeamData.players || [];
@@ -388,25 +411,46 @@
                 // Determine if scores should be displayed as time
                 const useTimeFormat = isTimeBasedGameType(gameType);
 
-                // Update team headers
-                document.getElementById('red-team-name').textContent = redTeamData.team_name || 'Red Team';
-                const redScore = redTeamData.team_score || 0;
-                document.getElementById('red-team-score').textContent = useTimeFormat ? formatTime(redScore) : redScore;
+                // Update team headers based on FFA or team mode
+                const redHeader = document.querySelector('.team-header.red');
+                const blueHeader = document.querySelector('.team-header.blue');
 
-                document.getElementById('blue-team-name').textContent = blueTeamData.team_name || 'Blue Team';
-                const blueScore = blueTeamData.team_score || 0;
-                document.getElementById('blue-team-score').textContent = useTimeFormat ? formatTime(blueScore) : blueScore;
+                if (isFFA) {
+                    // FFA mode: hide team headers, show single "Free For All" or hide both
+                    document.getElementById('red-team-name').textContent = 'Free For All';
+                    document.getElementById('red-team-score').textContent = '';
+                    blueHeader.style.display = 'none';
+                } else {
+                    // Team mode
+                    blueHeader.style.display = 'flex';
+                    document.getElementById('red-team-name').textContent = redTeamData.team_name || 'Red Team';
+                    const redScore = redTeamData.team_score || 0;
+                    document.getElementById('red-team-score').textContent = useTimeFormat ? formatTime(redScore) : redScore;
+
+                    document.getElementById('blue-team-name').textContent = blueTeamData.team_name || 'Blue Team';
+                    const blueScore = blueTeamData.team_score || 0;
+                    document.getElementById('blue-team-score').textContent = useTimeFormat ? formatTime(blueScore) : blueScore;
+                }
 
                 const playersSection = document.getElementById('players-section');
 
                 // Collect all current players
                 const allPlayers = [];
-                redPlayers.forEach((player, idx) => {
-                    allPlayers.push({ player, teamColor: 'red', gameType, id: `red-${idx}` });
-                });
-                bluePlayers.forEach((player, idx) => {
-                    allPlayers.push({ player, teamColor: 'blue', gameType, id: `blue-${idx}` });
-                });
+                if (isFFA) {
+                    // FFA: all players from red_team with their individual colors
+                    redPlayers.forEach((player, idx) => {
+                        const colorClass = `color-${player.player_color || 0}`;
+                        allPlayers.push({ player, teamColor: colorClass, gameType, id: `ffa-${idx}` });
+                    });
+                } else {
+                    // Team mode
+                    redPlayers.forEach((player, idx) => {
+                        allPlayers.push({ player, teamColor: 'red', gameType, id: `red-${idx}` });
+                    });
+                    bluePlayers.forEach((player, idx) => {
+                        allPlayers.push({ player, teamColor: 'blue', gameType, id: `blue-${idx}` });
+                    });
+                }
 
                 // Track which rows we've seen this update
                 const seenIds = new Set();
@@ -422,7 +466,8 @@
                         !cached ||
                         cached.isDead !== player.is_dead ||
                         cached.emblemUrl !== player.emblem_url ||
-                        cached.name !== player.name;
+                        cached.name !== player.name ||
+                        cached.teamColor !== teamColor;
 
                     if (needsRebuild) {
                         const newRow = createPlayerRowElement(player, teamColor, gameType, id);
@@ -436,7 +481,8 @@
                         playerRowCache.set(id, {
                             isDead: player.is_dead,
                             emblemUrl: player.emblem_url,
-                            name: player.name
+                            name: player.name,
+                            teamColor: teamColor
                         });
                     } else {
                         updatePlayerRowStats(rowEl, player, gameType);
