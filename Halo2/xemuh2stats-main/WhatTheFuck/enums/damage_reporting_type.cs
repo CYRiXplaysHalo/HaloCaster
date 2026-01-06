@@ -20,7 +20,7 @@ namespace WhatTheFuck.enums
         PlasmaPistol = 6,
         [Display(Name = "Needler")]
         Needler = 7,
-        [Display(Name = "SmG")]
+        [Display(Name = "SMG")]
         SMG = 8,
         [Display(Name = "Plasma Rifle")]
         PlasmaRifle = 9,
