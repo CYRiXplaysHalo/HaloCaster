@@ -189,17 +189,30 @@
             const MAX_ENTRIES = 5;
             const FADE_AFTER_MS = 5000;
 
-            // Weapon name to icon mapping
+            // Weapon name to icon filename mapping
             function getWeaponIcon(weapon) {
-                const weaponMap = {
-                    '0': 'Magnum', '1': 'SMG', '2': 'BattleRifle', '3': 'Carbine',
-                    '4': 'Shotgun', '5': 'SniperRifle', '6': 'RocketLauncher',
-                    '7': 'BruteShot', '8': 'Needler', '9': 'PlasmaPistol',
-                    '10': 'PlasmaRifle', '11': 'EnergySword', '12': 'BeamRifle',
-                    '13': 'FuelRodGun', '14': 'FragGrenade', '15': 'PlasmaGrenade',
-                    '16': 'Melee', '17': 'Vehicle', '18': 'Turret'
+                // Special cases where display name doesn't match filename
+                const specialMappings = {
+                    'Rocket Launcher': 'Rocket',
+                    'Fuel Rod': 'FuelRod',
+                    'Energy Sword': 'EnergySword',
+                    'Sniper Rifle': 'SniperRifle',
+                    'Battle Rifle': 'BattleRifle',
+                    'Plasma Rifle': 'PlasmaRifle',
+                    'Plasma Pistol': 'PlasmaPistol',
+                    'Beam Rifle': 'BeamRifle',
+                    'Brute Shot': 'BruteShot',
+                    'Brute Plasma Rifle': 'BrutePlasmaRifle',
+                    'Sentinel Beam': 'SentinelBeam'
                 };
-                return weaponMap[weapon] || 'Unknown';
+
+                // Check special mappings first
+                if (specialMappings[weapon]) {
+                    return specialMappings[weapon];
+                }
+
+                // Otherwise just strip spaces (handles most cases)
+                return weapon ? weapon.replace(/\s+/g, '') : 'Unknown';
             }
 
             // Populate game selector

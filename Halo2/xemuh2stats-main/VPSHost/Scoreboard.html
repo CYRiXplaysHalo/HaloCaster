@@ -457,6 +457,17 @@
             // Map weapon names to icon filenames
             function getWeaponIconPath(weaponName) {
                 if (!weaponName || weaponName === 'None') return 'Weapons/None.png';
+
+                // Special cases where display name doesn't match filename
+                const specialMappings = {
+                    'Rocket Launcher': 'Rocket'
+                };
+
+                if (specialMappings[weaponName]) {
+                    return `Weapons/${specialMappings[weaponName]}.png`;
+                }
+
+                // Default: strip spaces
                 const cleanName = weaponName.replace(/\s+/g, '');
                 return `Weapons/${cleanName}.png`;
             }
