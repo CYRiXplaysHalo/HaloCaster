@@ -219,8 +219,8 @@ namespace WhatTheFuck.classes
                 player_data.Add("kills", real_player.game_stats.kills);
                 player_data.Add("deaths", real_player.game_stats.deaths);
                 player_data.Add("assists", real_player.game_stats.assists);
-                player_data.Add("is_dead", state_player.respawn_time != 0);
-                player_data.Add("respawn_timer", state_player.respawn_time == 0 ? 0 : state_player.field_160);
+                player_data.Add("is_dead", state_player.unit_index == uint.MaxValue);
+                player_data.Add("respawn_timer", state_player.unit_index == uint.MaxValue ? state_player.field_160 : 0);
 
                 // Emblem info
                 int emblemFg = (int)real_player.player.profile_traits.profile.emblem_info.foreground_emblem;
@@ -527,8 +527,8 @@ namespace WhatTheFuck.classes
                                 player_properties.Add("kills", real_player.game_stats.kills.ToString());
                                 player_properties.Add("deaths", real_player.game_stats.deaths.ToString());
                                 player_properties.Add("assists", real_player.game_stats.assists.ToString());
-                                player_properties.Add("is_dead", (state_player.respawn_time == 0) ? "False" : "True");
-                                player_properties.Add("respawn_timer", (state_player.respawn_time == 0) ? "0" : state_player.field_160.ToString());
+                                player_properties.Add("is_dead", (state_player.unit_index == uint.MaxValue) ? "True" : "False");
+                                player_properties.Add("respawn_timer", (state_player.unit_index == uint.MaxValue) ? state_player.field_160.ToString() : "0");
                                 if (state_player.unit_index != uint.MaxValue)
                                 {
                                     player_properties.Add("current_weapon",
@@ -775,7 +775,7 @@ namespace WhatTheFuck.classes
                     player_data["kills"] = real_player.game_stats.kills;
                     player_data["deaths"] = real_player.game_stats.deaths;
                     player_data["assists"] = real_player.game_stats.assists;
-                    player_data["is_dead"] = state_player.respawn_time != 0;
+                    player_data["is_dead"] = state_player.unit_index == uint.MaxValue;
 
                     // Emblem
                     int emblemFg = (int)real_player.player.profile_traits.profile.emblem_info.foreground_emblem;
