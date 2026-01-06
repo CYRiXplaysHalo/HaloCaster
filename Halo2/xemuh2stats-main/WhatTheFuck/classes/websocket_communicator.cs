@@ -714,10 +714,29 @@ namespace WhatTheFuck.classes
                 var gameType = Program.variant_details_cache.game_type;
                 string mapName = Program.variant_details_cache.map_name ?? "";
 
-                // Build red and blue teams (FFA support can be added later)
+                // Build teams - include team_index for FFA detection on client
                 var redTeam = build_team_data(0, player_count, gameType);
                 var blueTeam = build_team_data(1, player_count, gameType);
-                sftp_uploader.push_scoreboard_to_vps(redTeam, blueTeam, gameType.ToString(), mapName);
+
+                // Check for FFA (players on teams other than 0 and 1)
+                var allPlayersTeam = build_all_players_data(player_count, gameType);
+                var uniqueTeams = new HashSet<int>();
+                foreach (var p in (List<Dictionary<string, object>>)allPlayersTeam["players"])
+                {
+                    uniqueTeams.Add((int)p["team_index"]);
+                }
+
+                if (uniqueTeams.Count > 2)
+                {
+                    // FFA mode - send all players in red_team with is_ffa flag
+                    allPlayersTeam["is_ffa"] = true;
+                    sftp_uploader.push_scoreboard_to_vps(allPlayersTeam, blueTeam, gameType.ToString(), mapName);
+                }
+                else
+                {
+                    // Team mode
+                    sftp_uploader.push_scoreboard_to_vps(redTeam, blueTeam, gameType.ToString(), mapName);
+                }
             }
             catch
             {
@@ -725,7 +744,7 @@ namespace WhatTheFuck.classes
             }
         }
 
-        private static Dictionary<string, object> build_ffa_data(int player_count, game_type gameType)
+        private static Dictionary<string, object> build_all_players_data(int player_count, game_type gameType)
         {
             List<Dictionary<string, object>> players = new List<Dictionary<string, object>>();
 
@@ -746,6 +765,9 @@ namespace WhatTheFuck.classes
                     player_data["deaths"] = real_player.game_stats.deaths;
                     player_data["assists"] = real_player.game_stats.assists;
                     player_data["is_dead"] = state_player.unit_index == uint.MaxValue;
+
+                    // Team index for FFA detection
+                    player_data["team_index"] = (int)real_player.player.team_index;
 
                     // Player color for FFA
                     int playerColor = (int)real_player.player.profile_traits.profile.primary_color;
