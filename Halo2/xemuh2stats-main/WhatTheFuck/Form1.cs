@@ -244,6 +244,9 @@ namespace xemuh2stats
                         // Clear tracked players for new game
                         player_tracker.ClearTrackedPlayers();
 
+                        // Reset VPS scoreboard state for new game
+                        sftp_uploader.reset_scoreboard_state();
+
                         // Start movement logging when game begins
                         movement_logger.start_logging();
 

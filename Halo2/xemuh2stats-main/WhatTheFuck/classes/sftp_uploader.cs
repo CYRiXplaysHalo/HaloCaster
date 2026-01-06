@@ -31,6 +31,18 @@ namespace xemuh2stats.classes
         private static readonly HttpClient _httpClient = new HttpClient();
         private static string _currentPublicIp = "127.0.0.1";
 
+        // Rate limiting for scoreboard pushes
+        private static DateTime _lastScoreboardPush = DateTime.MinValue;
+        private static readonly TimeSpan _scoreboardPushInterval = TimeSpan.FromMilliseconds(500); // 2Hz max
+        private static DateTime _lastScoreboardError = DateTime.MinValue;
+        private static int _scoreboardErrorCount = 0;
+
+        static sftp_uploader()
+        {
+            // Set reasonable timeout to prevent request pile-up
+            _httpClient.Timeout = TimeSpan.FromSeconds(5);
+        }
+
         /// <summary>
         /// Gets the server's public IP from ifconfig.me
         /// </summary>
@@ -166,6 +178,12 @@ namespace xemuh2stats.classes
         /// </summary>
         public static void push_scoreboard_to_vps(Dictionary<string, object> redTeam, Dictionary<string, object> blueTeam, string gameType, string mapName)
         {
+            // Rate limiting - don't send more than 2 updates per second
+            var now = DateTime.Now;
+            if ((now - _lastScoreboardPush) < _scoreboardPushInterval)
+                return;
+            _lastScoreboardPush = now;
+
             var config = _configs?[CONFIG_NAME];
             if (config == null) return;
 
@@ -191,13 +209,35 @@ namespace xemuh2stats.classes
                     var json = Newtonsoft.Json.JsonConvert.SerializeObject(payload);
                     var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
 
-                    await _httpClient.PostAsync(scoreboardUrl, content);
+                    var response = await _httpClient.PostAsync(scoreboardUrl, content);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        // Reset error state on success
+                        _scoreboardErrorCount = 0;
+                    }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Silently ignore errors - don't spam console
+                    // Log errors periodically (not every time)
+                    _scoreboardErrorCount++;
+                    var timeSinceLastError = DateTime.Now - _lastScoreboardError;
+                    if (timeSinceLastError.TotalSeconds >= 30)
+                    {
+                        Console.WriteLine($"[VPS] Scoreboard push error (count: {_scoreboardErrorCount}): {ex.Message}");
+                        _lastScoreboardError = DateTime.Now;
+                    }
                 }
             });
+        }
+
+        /// <summary>
+        /// Resets scoreboard push state - call when transitioning to a new game
+        /// </summary>
+        public static void reset_scoreboard_state()
+        {
+            _lastScoreboardPush = DateTime.MinValue;
+            _scoreboardErrorCount = 0;
+            Console.WriteLine("[VPS] Scoreboard state reset for new game");
         }
 
         /// <summary>
