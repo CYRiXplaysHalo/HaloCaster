@@ -735,6 +735,12 @@ namespace WhatTheFuck.classes
                 try
                 {
                     real_time_player_stats real_player = real_time_player_stats.get(i);
+
+                    // Skip players with empty names (invalid/uninitialized slots)
+                    string playerName = real_player.GetPlayerName();
+                    if (string.IsNullOrWhiteSpace(playerName))
+                        continue;
+
                     int playerTeam = (int)real_player.player.team_index;
 
                     if (playerTeam != targetTeam) continue;
@@ -771,7 +777,7 @@ namespace WhatTheFuck.classes
                     }
 
                     var player_data = new Dictionary<string, object>();
-                    player_data["name"] = real_player.GetPlayerName();
+                    player_data["name"] = playerName;
                     player_data["kills"] = real_player.game_stats.kills;
                     player_data["deaths"] = real_player.game_stats.deaths;
                     player_data["assists"] = real_player.game_stats.assists;
