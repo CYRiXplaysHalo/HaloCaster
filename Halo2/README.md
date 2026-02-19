@@ -104,6 +104,72 @@ And here’s the source settings:
 
 ![How the source is configured.](images/image14.png)
 
-But like I said this one is the most WIP and I don’t expect it to be used on a stream. If you want to test it out and give me feedback though I would certainly welcome it. The dots represent the player colors and they get bigger and smaller depending upon how high or low they are in the map, relatively speaking.
+But like I said this one is the most WIP and I don't expect it to be used on a stream. If you want to test it out and give me feedback though I would certainly welcome it. The dots represent the player colors and they get bigger and smaller depending upon how high or low they are in the map, relatively speaking.
 
+## Dedicated Server (Linux)
 
+HaloCasterLinux is the headless Linux port that runs on a Proxmox LXC container (CT 122, hostname `dediiiii`). It provides a web dashboard for launching xemu, hooking into game memory via QMP, and serving live stats.
+
+### Architecture
+
+- Deployed at `/root/HaloCaster/HaloCasterLinux/` on CT 122
+- Entry point: `run.py --port 5000` (Flask web dashboard + QMP engine)
+- Core modules in `halocaster/` package: `engine.py`, `web.py`, `memory.py`, `qmp.py`, `offsets.py`, `stats.py`, `player_tracker.py`, `sftp.py`, `export.py`, `config.py`
+- xemu launched via the `/api/launch` endpoint on the dashboard, connects via QMP on port 4444
+- xemu requires a virtual framebuffer (Xvfb on display `:99`) provided by `xvfb-vnc.service`
+
+### Systemd Services
+
+**halocaster.service** - Main application
+```ini
+[Unit]
+Description=HaloCaster Web Dashboard
+After=network.target xvfb-vnc.service
+Requires=xvfb-vnc.service
+
+[Service]
+WorkingDirectory=/root/HaloCaster/HaloCasterLinux
+ExecStart=/usr/bin/python3 run.py --port 5000
+Environment=DISPLAY=:99
+Environment=SDL_AUDIODRIVER=dummy
+Environment=QEMU_AUDIO_DRV=none
+Restart=on-failure
+```
+
+**xvfb-vnc.service** - Virtual framebuffer + VNC (websockify on port 6080)
+
+### Network (Proxmox)
+
+CT 122 sits on a private bridge and requires NAT port forwarding from the Proxmox host:
+
+- CT 122 IP: `10.10.10.3/24` on bridge `vmbr1`, gateway `10.10.10.1`
+- Public IP: `66.85.74.142` (on the Proxmox host, `vmbr0`)
+- `firewall=1` is enabled in the CT's Proxmox config
+
+**Required iptables rules on the Proxmox host:**
+```bash
+# Forward port 5000 to CT 122
+iptables -t nat -A PREROUTING -i vmbr0 -p tcp --dport 5000 -j DNAT --to 10.10.10.3:5000
+iptables -A FORWARD -p tcp -d 10.10.10.3 --dport 5000 -j ACCEPT
+
+# Persist rules (iptables-persistent is installed)
+iptables-save > /etc/iptables/rules.v4
+```
+
+### Ports
+
+| Port | Service | Location |
+|------|---------|----------|
+| 5000 | HaloCaster web dashboard | CT 122 |
+| 4444 | xemu QMP | CT 122 (localhost) |
+| 6080 | websockify / VNC | CT 122 |
+| 22   | SSH | CT 122 |
+| 8085 | VPS webhook server (`halocaster_server_fixed.py`) | Separate or same host |
+
+### Troubleshooting
+
+- **Dashboard doesn't load externally**: Check iptables NAT rules on the Proxmox host. Watch for stale rules pointing to a wrong CT IP (e.g. `10.10.10.2` instead of `.3`). Use `iptables -t nat -L PREROUTING -n -v | grep 5000` to inspect.
+- **xemu fails with "x11 not available"**: Xvfb isn't running. Check `systemctl status xvfb-vnc` inside the CT.
+- **xemu shows as `<defunct>`**: Zombie process. `kill -9 <pid>` and relaunch from the dashboard.
+- **Check service status**: `systemctl status halocaster` inside the CT.
+- **No journal logs**: CT may not have persistent journald. Use `systemctl status` output directly.
