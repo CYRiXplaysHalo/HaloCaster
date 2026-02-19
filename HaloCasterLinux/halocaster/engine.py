@@ -357,6 +357,10 @@ class HaloCaster:
                 stats = PlayerStats(index=i)
                 stats.name = name
 
+                # Dump lobby_players hex to find team/emblem offsets
+                hex_dump = ' '.join(f'{b:02x}' for b in lobby_data[0x20:])
+                print(f"[LOBBY] Player {i} '{name}' data[0x20+]: {hex_dump}")
+
                 # Read team + emblem from lobby_players (same offsets as session_players)
                 try:
                     if len(lobby_data) >= 0x7D:
