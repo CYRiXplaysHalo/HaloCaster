@@ -250,7 +250,7 @@ class EmblemInfo:
 
     def get_url(self) -> str:
         """Generate emblem render URL"""
-        return (f"https://carnagereport.com/emblem.html?"
+        return (f"https://spartanlounge.com/emblem.html?"
                 f"P={self.primary_color}&S={self.secondary_color}"
                 f"&EP={self.tertiary_color}&ES={self.quaternary_color}"
                 f"&EF={self.foreground}&EB={self.background}&ET=0")

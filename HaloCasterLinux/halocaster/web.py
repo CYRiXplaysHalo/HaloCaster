@@ -129,7 +129,8 @@ class HaloCasterWeb:
             if not state:
                 return jsonify({'error': 'No data'}), 400
             filepath = self.exporter.export_xlsx(state)
-            return jsonify({'success': True, 'file': filepath})
+            identity_path = self.exporter.export_identity_xlsx(state)
+            return jsonify({'success': True, 'file': filepath, 'identity_file': identity_path})
 
         @self.app.route('/api/export/csv', methods=['POST'])
         def api_export_csv():
@@ -574,6 +575,10 @@ class HaloCasterWeb:
             # Export XLSX with stats
             xlsx_path = self.exporter.export_xlsx(state, timestamp)
             print(f"[Web] Auto-exported XLSX: {xlsx_path}")
+
+            # Export identity as separate XLSX (matching Windows behavior)
+            identity_path = self.exporter.export_identity_xlsx(state, timestamp)
+            print(f"[Web] Auto-exported identity: {identity_path}")
 
             # Export theater mode movement data
             movement_data = self.hc.get_movement_data()

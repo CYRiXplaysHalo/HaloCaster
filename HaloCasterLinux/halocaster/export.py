@@ -50,7 +50,6 @@ class StatsExporter:
         self._create_scoreboard_sheet(wb, state.players)
         self._create_medals_sheet(wb, state.players)
         self._create_weapons_sheet(wb, state.players)
-        self._create_identity_sheet(wb, state.players)
 
         # Remove default sheet if empty
         if 'Sheet' in wb.sheetnames and len(wb.sheetnames) > 1:
@@ -58,6 +57,28 @@ class StatsExporter:
 
         wb.save(filepath)
         print(f"[Export] XLSX saved: {filepath}")
+        return filepath
+
+    def export_identity_xlsx(self, state: GameState, filename: Optional[str] = None) -> str:
+        """Export player identity to a separate XLSX file (matching Windows behavior)"""
+        if not filename:
+            filename = self._generate_filename(state.variant, "xlsx")
+        elif not filename.endswith('.xlsx'):
+            filename = f"{filename}.xlsx"
+
+        # Insert _identity before .xlsx
+        identity_filename = filename.replace('.xlsx', '_identity.xlsx')
+        filepath = os.path.join(self.output_dir, identity_filename)
+
+        wb = Workbook()
+        self._create_identity_sheet(wb, state.players)
+
+        # Remove default sheet
+        if 'Sheet' in wb.sheetnames and len(wb.sheetnames) > 1:
+            del wb['Sheet']
+
+        wb.save(filepath)
+        print(f"[Export] Identity XLSX saved: {filepath}")
         return filepath
 
     def _create_details_sheet(self, wb: Workbook, variant: VariantInfo):
