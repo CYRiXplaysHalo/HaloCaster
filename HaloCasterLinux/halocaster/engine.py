@@ -1,0 +1,508 @@
+"""
+HaloCaster Engine
+Core stat reading and polling logic
+"""
+
+import time
+import threading
+from datetime import datetime
+from typing import Optional, Callable, List
+
+from .memory import MemoryReader, find_xemu_pid
+from .qmp import QMPClient, QMPError
+from .offsets import (
+    XBE_BASE, Offsets, LifeCycle, GameType, Team,
+    PLAYER_STRIDE, WEAPON_STAT_SIZE, MAX_PLAYERS, MAX_WEAPONS,
+    WEAPONS, get_map_name, GAME_STATE_PLAYER_STRIDE,
+    GameStatePlayerOffsets, ProfileOffsets, SESSION_PLAYER_STRIDE,
+    LOBBY_PLAYER_STRIDE
+)
+from .stats import (
+    GameStats, MedalStats, WeaponStats, PlayerStats,
+    VariantInfo, GameState, parse_weapon_stats,
+    PlayerIdentity, EmblemInfo
+)
+from .player_tracker import PlayerTracker, MovementLogger
+
+
+class HaloCaster:
+    """
+    Main HaloCaster engine.
+    Reads Halo 2 stats from xemu at configurable rate.
+    """
+
+    def __init__(self, qmp_port: int = 4444):
+        self.qmp_port = qmp_port
+        self.qmp: Optional[QMPClient] = None
+        self.mem: Optional[MemoryReader] = None
+        self.host_base: int = 0
+
+        # Resolved addresses
+        self._addr_game_stats: int = 0
+        self._addr_medal_stats: int = 0
+        self._addr_weapon_stats: int = 0
+        self._addr_life_cycle: int = 0
+        self._addr_variant_info: int = 0
+        self._addr_session_players: int = 0
+        self._addr_results_extra: int = 0
+        self._addr_profile_enabled: int = 0
+        self._addr_game_state_players: int = 0
+
+        # State
+        self._connected = False
+        self._running = False
+        self._poll_thread: Optional[threading.Thread] = None
+        self._current_state: Optional[GameState] = None
+        self._game_start_time: Optional[datetime] = None
+        self._callbacks: List[Callable[[GameState], None]] = []
+        self._last_life_cycle: int = 0
+        self._dedi_mode: bool = True  # Default enabled
+        self._warmup_mode: bool = False  # Warmup: local spawns until 3+ players
+        self._auto_export: bool = True  # Auto export on post-game
+
+        # Player tracking - preserves stats for quit players
+        self._player_tracker = PlayerTracker()
+        # Movement logging for theater mode
+        self._movement_logger = MovementLogger()
+
+    @property
+    def connected(self) -> bool:
+        return self._connected
+
+    @property
+    def running(self) -> bool:
+        return self._running
+
+    @property
+    def current_state(self) -> Optional[GameState]:
+        return self._current_state
+
+    def connect(self) -> bool:
+        """Connect to xemu and resolve addresses"""
+        print("[HaloCaster] Connecting...")
+
+        # Find xemu process
+        pid = find_xemu_pid()
+        if not pid:
+            print("[ERROR] xemu not running!")
+            return False
+        print(f"[HaloCaster] Found xemu PID: {pid}")
+
+        # Connect to QMP
+        try:
+            self.qmp = QMPClient('localhost', self.qmp_port)
+            self.qmp.connect()
+            print(f"[HaloCaster] QMP connected on port {self.qmp_port}")
+        except QMPError as e:
+            print(f"[ERROR] {e}")
+            return False
+
+        # Open memory reader
+        try:
+            self.mem = MemoryReader(pid)
+            print("[HaloCaster] Memory reader initialized")
+        except (PermissionError, ProcessLookupError) as e:
+            print(f"[ERROR] {e}")
+            return False
+
+        # Resolve base address
+        print("[HaloCaster] Resolving addresses...")
+        try:
+            self.host_base = self.qmp.translate(0x80000000) + 0x5C000
+            print(f"[HaloCaster] Host base: 0x{self.host_base:X}")
+
+            # Calculate addresses
+            self._addr_game_stats = self.host_base + Offsets.GAME_STATS
+            self._addr_medal_stats = self.host_base + Offsets.MEDAL_STATS
+            self._addr_weapon_stats = self.host_base + Offsets.WEAPON_STATS
+            self._addr_life_cycle = self.host_base + Offsets.LIFE_CYCLE
+            self._addr_variant_info = self.host_base + Offsets.VARIANT_INFO
+            self._addr_session_players = self.host_base + Offsets.SESSION_PLAYERS
+            self._addr_results_extra = self.host_base + Offsets.GAME_RESULTS_EXTRA
+            self._addr_profile_enabled = self.host_base + Offsets.PROFILE_ENABLED
+            self._addr_game_state_players = self.host_base + Offsets.GAME_STATE_PLAYERS
+            self._addr_lobby_players = self.host_base + Offsets.LOBBY_PLAYERS
+
+        except QMPError as e:
+            print(f"[ERROR] Address resolution failed: {e}")
+            return False
+
+        self._connected = True
+        print("[HaloCaster] Connected successfully!")
+
+        # Apply dedi mode immediately on connect (before profile selection)
+        if self._dedi_mode:
+            try:
+                self._apply_dedi_mode(log=True)
+            except Exception as e:
+                print(f"[WARNING] Could not apply initial dedi mode: {e}")
+
+        return True
+
+    def add_callback(self, callback: Callable[[GameState], None]):
+        """Add callback for state updates"""
+        self._callbacks.append(callback)
+
+    def remove_callback(self, callback: Callable[[GameState], None]):
+        """Remove callback"""
+        if callback in self._callbacks:
+            self._callbacks.remove(callback)
+
+    def _notify_callbacks(self, state: GameState):
+        """Notify all callbacks of state update"""
+        for cb in self._callbacks:
+            try:
+                cb(state)
+            except Exception as e:
+                print(f"[WARNING] Callback error: {e}")
+
+    def get_life_cycle(self) -> int:
+        """Get current life cycle state"""
+        return self.mem.read_int(self._addr_life_cycle)
+
+    # Dedi mode methods
+    def set_dedi_mode(self, enabled: bool):
+        """Set dedicated server mode (disables profile selection)"""
+        self._dedi_mode = enabled
+        if self._connected and self.mem:
+            life_cycle = self.get_life_cycle()
+            if life_cycle == LifeCycle.IN_LOBBY:
+                self._apply_dedi_mode(log=True)
+
+    def _apply_dedi_mode(self, log: bool = False):
+        """Write dedi mode to memory"""
+        try:
+            # Write inverted - True dedi mode = False profile_enabled
+            self.mem.write_bool(self._addr_profile_enabled, not self._dedi_mode)
+            if log:
+                print(f"[HaloCaster] Dedi mode {'enabled' if self._dedi_mode else 'disabled'}")
+        except Exception as e:
+            print(f"[WARNING] Failed to set dedi mode: {e}")
+
+    # Warmup mode methods
+    def set_warmup_mode(self, enabled: bool):
+        """Set warmup mode (local spawns until 3+ players then maxes respawn)"""
+        self._warmup_mode = enabled
+        print(f"[HaloCaster] Warmup mode {'enabled' if enabled else 'disabled'}")
+
+    def _apply_warmup_mode(self, player_count: int, log: bool = False):
+        """Apply warmup mode: max respawn timer for local player when 3+ players"""
+        try:
+            # Local player is always slot 0
+            player_addr = (self._addr_game_state_players + 0x4C +
+                          (0 * GAME_STATE_PLAYER_STRIDE))
+            respawn_addr = player_addr + GameStatePlayerOffsets.RESPAWN_TIME
+
+            if player_count >= 3:
+                # 3+ players: max out respawn timer so local never respawns
+                self.mem.write_int(respawn_addr, 0x7FFFFFFF)
+                if log:
+                    print(f"[HaloCaster] Warmup: benching local ({player_count} players)")
+            # When < 3 players, don't touch respawn_time - let the engine handle it
+        except Exception as e:
+            print(f"[WARNING] Failed to apply warmup mode: {e}")
+
+    def get_player_identity(self, player_index: int) -> PlayerIdentity:
+        """Read player identity (Xbox ID, MAC address)"""
+        identity = PlayerIdentity()
+
+        try:
+            # Calculate game_state_player address
+            player_addr = (self._addr_game_state_players + 0x4C +
+                          (player_index * GAME_STATE_PLAYER_STRIDE))
+
+            # Read Xbox identifier (8 bytes at offset 0x06)
+            identity.xbox_identifier = self.mem.read_ulong(
+                player_addr + GameStatePlayerOffsets.IDENTIFIER
+            )
+
+            # Read MAC address (6 bytes at offset 0x0E)
+            mac_bytes = self.mem.read_bytes(
+                player_addr + GameStatePlayerOffsets.MACHINE_IDENTIFIER, 6
+            )
+            identity.mac_address = PlayerIdentity.format_mac(mac_bytes)
+
+        except Exception as e:
+            print(f"[WARNING] Error reading identity for player {player_index}: {e}")
+
+        return identity
+
+    def get_player_emblem(self, player_index: int) -> EmblemInfo:
+        """Read player emblem configuration"""
+        emblem = EmblemInfo()
+
+        try:
+            # Session player base + profile offset
+            session_addr = self._addr_session_players + (player_index * SESSION_PLAYER_STRIDE)
+            # Profile is at offset 0x40 within session player (after name[32] + spawn_time[4] + gap[28])
+            profile_addr = session_addr + 0x40
+
+            # Read color values
+            emblem.primary_color = self.mem.read_byte(profile_addr + ProfileOffsets.PRIMARY_COLOR)
+            emblem.secondary_color = self.mem.read_byte(profile_addr + ProfileOffsets.SECONDARY_COLOR)
+            emblem.tertiary_color = self.mem.read_byte(profile_addr + ProfileOffsets.TERTIARY_COLOR)
+            emblem.quaternary_color = self.mem.read_byte(profile_addr + ProfileOffsets.QUATERNARY_COLOR)
+            emblem.foreground = self.mem.read_byte(profile_addr + ProfileOffsets.EMBLEM_FOREGROUND)
+            emblem.background = self.mem.read_byte(profile_addr + ProfileOffsets.EMBLEM_BACKGROUND)
+
+        except Exception as e:
+            print(f"[WARNING] Error reading emblem for player {player_index}: {e}")
+
+        return emblem
+
+    def get_variant_info(self) -> VariantInfo:
+        """Read game variant information"""
+        info = VariantInfo()
+
+        try:
+            info.name = self.mem.read_string_unicode(self._addr_variant_info, 16)
+            info.game_type = self.mem.read_byte(self._addr_variant_info + 0x40)
+            info.game_type_name = GameType.name(info.game_type)
+            info.scenario = self.mem.read_string_ascii(self._addr_variant_info + 0x130, 256)
+            info.map_name = get_map_name(info.scenario)
+            info.start_time = self._game_start_time
+        except Exception as e:
+            print(f"[WARNING] Error reading variant info: {e}")
+
+        return info
+
+    def get_player_stats(self, player_index: int) -> PlayerStats:
+        """Read all stats for a player using batch read"""
+        stats = PlayerStats(index=player_index)
+
+        # Calculate addresses
+        if player_index < 5:
+            game_addr = self._addr_game_stats + (player_index * PLAYER_STRIDE)
+            medal_addr = self._addr_medal_stats + (player_index * PLAYER_STRIDE)
+            weapon_base = self._addr_weapon_stats + (player_index * PLAYER_STRIDE)
+        else:
+            extra_offset = (player_index - 5) * PLAYER_STRIDE
+            game_addr = self._addr_results_extra + extra_offset
+            medal_addr = self._addr_results_extra + 0x4C + extra_offset
+            weapon_base = self._addr_results_extra + 0xDE + extra_offset
+
+        session_addr = self._addr_session_players + (player_index * 0xA4)
+
+        # Build regions for batch read
+        regions = [
+            (game_addr, 0x36),       # Game stats
+            (medal_addr, 0x30),      # Medal stats
+            (session_addr, 0x80),    # Session player info
+        ]
+
+        # Add weapon regions
+        for w in range(MAX_WEAPONS):
+            regions.append((weapon_base + (w * WEAPON_STAT_SIZE), WEAPON_STAT_SIZE))
+
+        try:
+            data = self.mem.read_multiple(regions)
+
+            # Parse game stats
+            stats.game = GameStats.from_bytes(data[0])
+
+            # Parse medal stats
+            stats.medals = MedalStats.from_bytes(data[1])
+
+            # Parse session info
+            session_data = data[2]
+            try:
+                stats.name = session_data[:32].decode('utf-16-le').split('\x00')[0]
+            except:
+                stats.name = ""
+
+            if len(session_data) >= 0x7D:
+                stats.team = session_data[0x7C]
+                stats.team_name = Team.name(stats.team)
+
+            # Parse weapon stats
+            for w in range(MAX_WEAPONS):
+                weapon_data = data[3 + w]
+                ws = parse_weapon_stats(weapon_data, w)
+                if ws.kills > 0 or ws.deaths > 0 or ws.shots_fired > 0:
+                    stats.weapons[ws.name] = ws
+
+            # Read identity info
+            stats.identity = self.get_player_identity(player_index)
+
+            # Parse emblem from session_data (already read in batch)
+            # Profile starts at offset 0x40 within session player
+            if len(session_data) >= 0x47:
+                stats.emblem.primary_color = session_data[0x40]
+                stats.emblem.secondary_color = session_data[0x41]
+                stats.emblem.tertiary_color = session_data[0x42]
+                stats.emblem.quaternary_color = session_data[0x43]
+                stats.emblem.foreground = session_data[0x45]
+                stats.emblem.background = session_data[0x46]
+
+        except Exception as e:
+            print(f"[WARNING] Error reading player {player_index}: {e}")
+
+        return stats
+
+    def get_lobby_players(self) -> List[PlayerStats]:
+        """Get players from the lobby_players structure (used during PREGAME/IN_LOBBY)"""
+        players = []
+        for i in range(MAX_PLAYERS):
+            lobby_addr = self._addr_lobby_players + (i * LOBBY_PLAYER_STRIDE)
+            try:
+                # Read enough for name + team (same s_player_properties layout)
+                data = self.mem.read(lobby_addr, 0x80)
+                name = data[:32].decode('utf-16-le').split('\x00')[0]
+                if not name:
+                    continue
+
+                stats = PlayerStats(index=i)
+                stats.name = name
+
+                if len(data) >= 0x7D:
+                    stats.team = data[0x7C]
+                    stats.team_name = Team.name(stats.team)
+
+                # Read emblem info from profile traits (offset 0x40)
+                if len(data) >= 0x47:
+                    stats.emblem.primary_color = data[0x40]
+                    stats.emblem.secondary_color = data[0x41]
+                    stats.emblem.tertiary_color = data[0x42]
+                    stats.emblem.quaternary_color = data[0x43]
+                    stats.emblem.foreground = data[0x45]
+                    stats.emblem.background = data[0x46]
+
+                players.append(stats)
+            except Exception as e:
+                print(f"[WARNING] Error reading lobby player {i}: {e}")
+        return players
+
+    def get_all_players(self) -> List[PlayerStats]:
+        """Get stats for all active players"""
+        players = []
+        for i in range(MAX_PLAYERS):
+            stats = self.get_player_stats(i)
+            if stats.name:  # Only include players with names
+                players.append(stats)
+        return players
+
+    def get_game_state(self) -> GameState:
+        """Get complete game state snapshot"""
+        state = GameState()
+        state.timestamp = datetime.now()
+
+        try:
+            state.life_cycle = self.get_life_cycle()
+
+            # Handle life cycle transitions
+            prev_life_cycle = self._last_life_cycle
+
+            # Track game start and clear player tracker for new game
+            if state.life_cycle == LifeCycle.IN_GAME:
+                if self._game_start_time is None:
+                    self._game_start_time = datetime.now()
+                    # Clear player tracker when starting new game
+                    if prev_life_cycle != LifeCycle.IN_GAME:
+                        self._player_tracker.clear()
+                        # Start movement logging for theater mode
+                        self._movement_logger.start_logging()
+            elif state.life_cycle != LifeCycle.IN_GAME:
+                self._game_start_time = None
+
+            state.variant = self.get_variant_info()
+
+            if state.life_cycle in (LifeCycle.IN_LOBBY, LifeCycle.PRE_GAME,
+                                     LifeCycle.IN_GAME, LifeCycle.POST_GAME):
+
+                if state.life_cycle in (LifeCycle.IN_GAME, LifeCycle.POST_GAME):
+                    # Get current players from session_players (in-game structure)
+                    current_players = self.get_all_players()
+
+                    # Update player tracker with current players
+                    self._player_tracker.update_from_player_list(current_players)
+
+                    # Return all tracked players (includes quit players with preserved stats)
+                    state.players = self._player_tracker.get_all_players()
+
+                    # Update movement logger for active players
+                    if state.life_cycle == LifeCycle.IN_GAME:
+                        for player in current_players:
+                            self._movement_logger.record_player_state(player)
+                else:
+                    # In lobby/pre-game, read from lobby_players structure
+                    state.players = self.get_lobby_players()
+
+            # Apply dedi mode continuously every poll tick (like Windows)
+            # Must be written every tick so toggling OFF actually takes effect
+            self._apply_dedi_mode()
+
+            # Apply warmup mode during in-game
+            if self._warmup_mode and state.life_cycle == LifeCycle.IN_GAME:
+                self._apply_warmup_mode(len(state.players))
+
+            # Stop movement logging when game ends
+            if state.life_cycle == LifeCycle.POST_GAME and prev_life_cycle == LifeCycle.IN_GAME:
+                self._movement_logger.stop_logging()
+
+            # Track life cycle transitions for auto-export
+            self._last_life_cycle = state.life_cycle
+
+        except Exception as e:
+            print(f"[ERROR] Error getting game state: {e}")
+
+        self._current_state = state
+        return state
+
+    def get_movement_data(self):
+        """Get movement data for theater export"""
+        return self._movement_logger.get_movement_data()
+
+    def get_player_tracker(self) -> PlayerTracker:
+        """Get the player tracker instance"""
+        return self._player_tracker
+
+    def start_polling(self, hz: float = 10.0):
+        """Start polling in background thread"""
+        if self._running:
+            return
+
+        self._running = True
+        self._poll_thread = threading.Thread(
+            target=self._poll_loop,
+            args=(hz,),
+            daemon=True
+        )
+        self._poll_thread.start()
+        print(f"[HaloCaster] Polling started at {hz}Hz")
+
+    def _poll_loop(self, hz: float):
+        """Main polling loop"""
+        interval = 1.0 / hz
+
+        while self._running:
+            start = time.perf_counter()
+
+            try:
+                state = self.get_game_state()
+                self._notify_callbacks(state)
+            except Exception as e:
+                print(f"[ERROR] Poll error: {e}")
+
+            # Maintain timing
+            elapsed = time.perf_counter() - start
+            sleep_time = interval - elapsed
+            if sleep_time > 0:
+                time.sleep(sleep_time)
+
+    def stop_polling(self):
+        """Stop polling loop"""
+        self._running = False
+        if self._poll_thread:
+            self._poll_thread.join(timeout=2.0)
+            self._poll_thread = None
+        print("[HaloCaster] Polling stopped")
+
+    def disconnect(self):
+        """Disconnect and clean up"""
+        self.stop_polling()
+        if self.qmp:
+            self.qmp.close()
+            self.qmp = None
+        self.mem = None
+        self._connected = False
+        print("[HaloCaster] Disconnected")

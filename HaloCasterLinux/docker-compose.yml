@@ -1,0 +1,27 @@
+version: '3.8'
+
+services:
+  halocaster:
+    build: .
+    container_name: halocaster
+    ports:
+      - "5000:5000"
+    volumes:
+      # Persist exports
+      - ./exports:/app/exports
+      # Persist SFTP config
+      - ./config:/app/config
+      # X11 socket for xdotool key injection
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    # Required for process_vm_readv to access xemu on host
+    pid: "host"
+    privileged: true
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      - FLASK_ENV=production
+      - PYTHONUNBUFFERED=1
+      - DISPLAY=:0
+    restart: unless-stopped
