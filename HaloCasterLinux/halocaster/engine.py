@@ -340,13 +340,12 @@ class HaloCaster:
         return stats
 
     def get_lobby_players(self) -> List[PlayerStats]:
-        """Get players from the lobby_players structure (used during PREGAME/IN_LOBBY)"""
+        """Get players from session_players structure (used during PREGAME/IN_LOBBY)"""
         players = []
         for i in range(MAX_PLAYERS):
-            lobby_addr = self._addr_lobby_players + (i * LOBBY_PLAYER_STRIDE)
+            session_addr = self._addr_session_players + (i * SESSION_PLAYER_STRIDE)
             try:
-                # Read enough for name + team (same s_player_properties layout)
-                data = self.mem.read(lobby_addr, 0x80)
+                data = self.mem.read(session_addr, 0x80)
                 name = data[:32].decode('utf-16-le').split('\x00')[0]
                 if not name:
                     continue
