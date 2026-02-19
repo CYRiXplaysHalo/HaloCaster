@@ -340,31 +340,41 @@ class HaloCaster:
         return stats
 
     def get_lobby_players(self) -> List[PlayerStats]:
-        """Get players from session_players structure (used during PREGAME/IN_LOBBY)"""
+        """Get players during PREGAME/IN_LOBBY using hybrid read.
+        Names come from lobby_players (populated during pregame).
+        Team/emblem come from session_players (best effort)."""
         players = []
         for i in range(MAX_PLAYERS):
-            session_addr = self._addr_session_players + (i * SESSION_PLAYER_STRIDE)
+            lobby_addr = self._addr_lobby_players + (i * LOBBY_PLAYER_STRIDE)
             try:
-                data = self.mem.read(session_addr, 0x80)
-                name = data[:32].decode('utf-16-le').split('\x00')[0]
+                name_data = self.mem.read(lobby_addr, 32)
+                name = name_data.decode('utf-16-le').split('\x00')[0]
                 if not name:
                     continue
 
                 stats = PlayerStats(index=i)
                 stats.name = name
 
-                if len(data) >= 0x7D:
-                    stats.team = data[0x7C]
-                    stats.team_name = Team.name(stats.team)
+                # Try reading team + emblem from session_players (best effort)
+                try:
+                    session_addr = self._addr_session_players + (i * SESSION_PLAYER_STRIDE)
+                    session_data = self.mem.read(session_addr, 0x80)
 
-                # Read emblem info from profile traits (offset 0x40)
-                if len(data) >= 0x47:
-                    stats.emblem.primary_color = data[0x40]
-                    stats.emblem.secondary_color = data[0x41]
-                    stats.emblem.tertiary_color = data[0x42]
-                    stats.emblem.quaternary_color = data[0x43]
-                    stats.emblem.foreground = data[0x45]
-                    stats.emblem.background = data[0x46]
+                    if len(session_data) >= 0x7D:
+                        team_val = session_data[0x7C]
+                        if team_val <= 8:  # Valid team range (0-8)
+                            stats.team = team_val
+                            stats.team_name = Team.name(stats.team)
+
+                    if len(session_data) >= 0x47:
+                        stats.emblem.primary_color = session_data[0x40]
+                        stats.emblem.secondary_color = session_data[0x41]
+                        stats.emblem.tertiary_color = session_data[0x42]
+                        stats.emblem.quaternary_color = session_data[0x43]
+                        stats.emblem.foreground = session_data[0x45]
+                        stats.emblem.background = session_data[0x46]
+                except:
+                    pass  # Session data not available during pregame, use defaults
 
                 players.append(stats)
             except Exception as e:
