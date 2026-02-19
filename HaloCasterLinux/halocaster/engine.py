@@ -340,9 +340,8 @@ class HaloCaster:
         return stats
 
     def get_lobby_players(self) -> List[PlayerStats]:
-        """Get players during PREGAME/IN_LOBBY using hybrid read.
-        Names come from lobby_players (populated during pregame).
-        Team/emblem come from session_players (best effort)."""
+        """Get players during PREGAME/IN_LOBBY from lobby_players structure.
+        Names, team, and emblem all read from lobby_players (populated during pregame)."""
         players = []
         for i in range(MAX_PLAYERS):
             # In dedi mode, skip player 0 (the dedicated server's own account)
@@ -350,53 +349,31 @@ class HaloCaster:
                 continue
             lobby_addr = self._addr_lobby_players + (i * LOBBY_PLAYER_STRIDE)
             try:
-                name_data = self.mem.read(lobby_addr, 32)
-                name = name_data.decode('utf-16-le').split('\x00')[0]
+                lobby_data = self.mem.read(lobby_addr, LOBBY_PLAYER_STRIDE)
+                name = lobby_data[:32].decode('utf-16-le').split('\x00')[0]
                 if not name:
                     continue
 
                 stats = PlayerStats(index=i)
                 stats.name = name
 
-                # Try reading team + emblem from session_players (best effort)
+                # Read team + emblem from lobby_players (same offsets as session_players)
                 try:
-                    session_addr = self._addr_session_players + (i * SESSION_PLAYER_STRIDE)
-                    session_data = self.mem.read(session_addr, 0xA4)
-
-                    # Debug: dump session_players data for this player
-                    session_hex = ' '.join(f'{b:02x}' for b in session_data[:0x20])
-                    print(f"[DEBUG] Player {i} '{name}' session[0x00-0x1F]: {session_hex}")
-                    session_hex2 = ' '.join(f'{b:02x}' for b in session_data[0x20:0x50])
-                    print(f"[DEBUG] Player {i} '{name}' session[0x20-0x4F]: {session_hex2}")
-                    session_hex3 = ' '.join(f'{b:02x}' for b in session_data[0x50:0x85])
-                    print(f"[DEBUG] Player {i} '{name}' session[0x50-0x84]: {session_hex3}")
-
-                    # Also dump lobby_players data beyond the name
-                    lobby_full = self.mem.read(lobby_addr, 0x10C)
-                    lobby_hex = ' '.join(f'{b:02x}' for b in lobby_full[0x20:0x50])
-                    print(f"[DEBUG] Player {i} '{name}' lobby[0x20-0x4F]: {lobby_hex}")
-                    lobby_hex2 = ' '.join(f'{b:02x}' for b in lobby_full[0x50:0x85])
-                    print(f"[DEBUG] Player {i} '{name}' lobby[0x50-0x84]: {lobby_hex2}")
-                    lobby_hex3 = ' '.join(f'{b:02x}' for b in lobby_full[0x85:0xB0])
-                    print(f"[DEBUG] Player {i} '{name}' lobby[0x85-0xAF]: {lobby_hex3}")
-                    lobby_hex4 = ' '.join(f'{b:02x}' for b in lobby_full[0xB0:0x10C])
-                    print(f"[DEBUG] Player {i} '{name}' lobby[0xB0-0x10B]: {lobby_hex4}")
-
-                    if len(session_data) >= 0x7D:
-                        team_val = session_data[0x7C]
+                    if len(lobby_data) >= 0x7D:
+                        team_val = lobby_data[0x7C]
                         if team_val <= 8:  # Valid team range (0-8)
                             stats.team = team_val
                             stats.team_name = Team.name(stats.team)
 
-                    if len(session_data) >= 0x47:
-                        stats.emblem.primary_color = session_data[0x40]
-                        stats.emblem.secondary_color = session_data[0x41]
-                        stats.emblem.tertiary_color = session_data[0x42]
-                        stats.emblem.quaternary_color = session_data[0x43]
-                        stats.emblem.foreground = session_data[0x45]
-                        stats.emblem.background = session_data[0x46]
+                    if len(lobby_data) >= 0x47:
+                        stats.emblem.primary_color = lobby_data[0x40]
+                        stats.emblem.secondary_color = lobby_data[0x41]
+                        stats.emblem.tertiary_color = lobby_data[0x42]
+                        stats.emblem.quaternary_color = lobby_data[0x43]
+                        stats.emblem.foreground = lobby_data[0x45]
+                        stats.emblem.background = lobby_data[0x46]
                 except:
-                    pass  # Session data not available during pregame, use defaults
+                    pass  # Emblem/team data not yet available
 
                 players.append(stats)
             except Exception as e:
