@@ -345,6 +345,9 @@ class HaloCaster:
         Team/emblem come from session_players (best effort)."""
         players = []
         for i in range(MAX_PLAYERS):
+            # In dedi mode, skip player 0 (the dedicated server's own account)
+            if self._dedi_mode and i == 0:
+                continue
             lobby_addr = self._addr_lobby_players + (i * LOBBY_PLAYER_STRIDE)
             try:
                 name_data = self.mem.read(lobby_addr, 32)
@@ -358,7 +361,26 @@ class HaloCaster:
                 # Try reading team + emblem from session_players (best effort)
                 try:
                     session_addr = self._addr_session_players + (i * SESSION_PLAYER_STRIDE)
-                    session_data = self.mem.read(session_addr, 0x80)
+                    session_data = self.mem.read(session_addr, 0xA4)
+
+                    # Debug: dump session_players data for this player
+                    session_hex = ' '.join(f'{b:02x}' for b in session_data[:0x20])
+                    print(f"[DEBUG] Player {i} '{name}' session[0x00-0x1F]: {session_hex}")
+                    session_hex2 = ' '.join(f'{b:02x}' for b in session_data[0x20:0x50])
+                    print(f"[DEBUG] Player {i} '{name}' session[0x20-0x4F]: {session_hex2}")
+                    session_hex3 = ' '.join(f'{b:02x}' for b in session_data[0x50:0x85])
+                    print(f"[DEBUG] Player {i} '{name}' session[0x50-0x84]: {session_hex3}")
+
+                    # Also dump lobby_players data beyond the name
+                    lobby_full = self.mem.read(lobby_addr, 0x10C)
+                    lobby_hex = ' '.join(f'{b:02x}' for b in lobby_full[0x20:0x50])
+                    print(f"[DEBUG] Player {i} '{name}' lobby[0x20-0x4F]: {lobby_hex}")
+                    lobby_hex2 = ' '.join(f'{b:02x}' for b in lobby_full[0x50:0x85])
+                    print(f"[DEBUG] Player {i} '{name}' lobby[0x50-0x84]: {lobby_hex2}")
+                    lobby_hex3 = ' '.join(f'{b:02x}' for b in lobby_full[0x85:0xB0])
+                    print(f"[DEBUG] Player {i} '{name}' lobby[0x85-0xAF]: {lobby_hex3}")
+                    lobby_hex4 = ' '.join(f'{b:02x}' for b in lobby_full[0xB0:0x10C])
+                    print(f"[DEBUG] Player {i} '{name}' lobby[0xB0-0x10B]: {lobby_hex4}")
 
                     if len(session_data) >= 0x7D:
                         team_val = session_data[0x7C]
@@ -385,6 +407,9 @@ class HaloCaster:
         """Get stats for all active players"""
         players = []
         for i in range(MAX_PLAYERS):
+            # In dedi mode, skip player 0 (the dedicated server's own account)
+            if self._dedi_mode and i == 0:
+                continue
             stats = self.get_player_stats(i)
             if stats.name:  # Only include players with names
                 players.append(stats)
