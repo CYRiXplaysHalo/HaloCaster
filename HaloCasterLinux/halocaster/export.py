@@ -18,7 +18,9 @@ from .player_tracker import PlayerMovementData, MovementRecord
 class StatsExporter:
     """Export game stats to XLSX and CSV"""
 
-    def __init__(self, output_dir: str = "./stats"):
+    def __init__(self, output_dir: str = None):
+        if output_dir is None:
+            output_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stats")
         self.output_dir = output_dir
         os.makedirs(output_dir, exist_ok=True)
 
