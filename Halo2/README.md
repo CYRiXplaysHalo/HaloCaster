@@ -110,6 +110,13 @@ But like I said this one is the most WIP and I don't expect it to be used on a s
 
 HaloCasterLinux is the headless Linux port that runs on a Proxmox LXC container (CT 122, hostname `dediiiii`). It provides a web dashboard for launching xemu, hooking into game memory via QMP, and serving live stats.
 
+### Deploying Changes
+
+To pull updated files from a branch to the dedi (CT 122):
+```bash
+cd /root/HaloCaster && git fetch origin <branch-name> && git checkout origin/<branch-name> -- <file-path> && systemctl restart halocaster
+```
+
 ### Architecture
 
 - Deployed at `/root/HaloCaster/HaloCasterLinux/` on CT 122
