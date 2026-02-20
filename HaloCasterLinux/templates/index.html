@@ -658,6 +658,11 @@
                     debugLog(`Contiguity: ${d.contiguity.ok ? 'OK' : 'FAILED (diff=' + d.contiguity.actual + ')'}`, d.contiguity.ok ? 'success' : 'error');
                 }
 
+                // Identity mapping coverage
+                if (d.identity_map_4mb) {
+                    debugLog(`Identity map: ${d.identity_map_4mb.join(', ')} (of 0-64MB)`, 'info');
+                }
+
                 // Address verification (direct translate vs offset math)
                 if (d.addr_verify) {
                     if (typeof d.addr_verify === 'object') {
@@ -712,6 +717,14 @@
                 }
                 if (d.xbe_phase2) {
                     debugLog(`Phase 2: ${d.xbe_phase2}`, 'info');
+                }
+                if (d.xbe_phase3) {
+                    debugLog(`Phase 3: ${d.xbe_phase3}`, d.xbe_phase3.includes('0') && !d.xbe_phase3.startsWith('0') ? 'info' : 'info');
+                }
+                for (const [k, v] of Object.entries(d)) {
+                    if (k.startsWith('p3_hit_') && typeof v === 'object') {
+                        debugLog(`  ${k}: lc=${v.life_cycle} gt=${v.game_type} variant="${v.variant}" score=${v.score}`, v.score > 5 ? 'success' : 'warning');
+                    }
                 }
                 if (d.xbe_base_delta) {
                     debugLog(`Base shift: ${d.xbe_base_delta}`, 'warning');

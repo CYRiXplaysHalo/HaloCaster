@@ -263,6 +263,20 @@ class HaloCaster:
         except Exception as e:
             diag['contiguity'] = f'check failed: {e}'
 
+        # 6b. Probe identity mapping coverage at 4MB boundaries
+        #     This shows which physical ranges the Xbox kernel has mapped.
+        mapped_pages = []
+        for page_mb in range(0, 64, 4):  # 16 x 4MB pages
+            probe_va = 0x80000000 + page_mb * 1024 * 1024
+            try:
+                self.qmp.gva2gpa(probe_va)
+                mapped_pages.append(page_mb)
+            except Exception:
+                pass
+        diag['identity_map_4mb'] = [f'{m}-{m+4}MB' for m in mapped_pages]
+        print(f"[HaloCaster] Identity-mapped 4MB pages: "
+              f"{[f'{m}-{m+4}MB' for m in mapped_pages]}")
+
         # 7. Direct-translate the life_cycle Xbox virtual address and compare
         #    Xbox VA of life_cycle = 0x80000000 + 0x5C000 + LIFE_CYCLE offset
         lc_xbox_va = 0x80000000 + 0x5C000 + Offsets.LIFE_CYCLE
@@ -612,7 +626,103 @@ class HaloCaster:
                                 f'(score={best_score})')
             return best_base
 
-        diag['xbe_scan'] = 'no valid XBE base found'
+        # ── Phase 3: direct field scan ──────────────────────────────────
+        # Game data structures (life_cycle, variant_info, etc.) may not be
+        # contiguous with the XBE header.  Scan the physical address range
+        # where life_cycle WOULD be for any valid page-aligned base, read
+        # chunks, and search for int32 values 1-7 (active life_cycle).
+        # Then cross-verify variant_info at the known relative offset.
+        #
+        # Statistics: int32 values 1-7 appear ~1.6e-9 per 4-byte window,
+        # so in ~10MB we expect ~0.004 false matches — essentially zero.
+        print("[HaloCaster] Phase 3: scanning for life_cycle values in RAM...")
+        diag['xbe_phase3'] = 'scanning...'
+
+        LC_OFFSET = Offsets.LIFE_CYCLE       # 0x35E4F04
+        VI_OFFSET = Offsets.VARIANT_INFO     # 0x35AD0EC
+        LC_TO_VI = LC_OFFSET - VI_OFFSET     # 0x37E18 — relative distance
+
+        # life_cycle physical address = base + LC_OFFSET
+        # For base in [0, max_base], life_cycle is in [LC_OFFSET, LC_OFFSET + max_base]
+        lc_scan_start = LC_OFFSET
+        lc_scan_end = min(LC_OFFSET + max_base, TOTAL_RAM - 4)
+
+        SCAN_CHUNK = 256 * 1024  # 256KB chunks for efficient reading
+        p3_hits = 0
+        p3_best_score = 0
+        p3_best_base = None
+        p3_best_offset = None
+
+        try:
+            for chunk_start in range(lc_scan_start, lc_scan_end, SCAN_CHUNK):
+                chunk_len = min(SCAN_CHUNK, lc_scan_end - chunk_start)
+                chunk = self.mem.read(ram_hva + chunk_start, chunk_len)
+
+                # Scan for int32 values 1-7 at 4-byte boundaries
+                for i in range(0, chunk_len - 3, 4):
+                    lc_val = struct.unpack_from('<i', chunk, i)[0]
+                    if lc_val < 1 or lc_val > 7:
+                        continue
+
+                    lc_phys = chunk_start + i
+                    # variant_info should be LC_TO_VI bytes earlier
+                    vi_phys = lc_phys - LC_TO_VI
+
+                    if vi_phys < 0 or vi_phys + 0x44 > TOTAL_RAM:
+                        continue
+
+                    # Read and verify variant_info
+                    try:
+                        vi_raw = self.mem.read(ram_hva + vi_phys, 0x44)
+                    except Exception:
+                        continue
+
+                    gt_val = vi_raw[0x40] if len(vi_raw) > 0x40 else -1
+                    if gt_val not in self._VALID_GAME_TYPES:
+                        continue
+
+                    # Check UTF-16LE pattern (alternating char + 0x00)
+                    vn = vi_raw[:32].decode('utf-16-le', errors='replace').split('\x00')[0]
+                    if not vn:
+                        # Empty variant but valid lc + gt — weak match
+                        score = 2
+                    elif len(vn) >= 2 and all(32 <= ord(c) < 127 for c in vn):
+                        # Good printable variant name
+                        score = len(vn) * 2 + 4 + (3 if gt_val > 0 else 0)
+                    else:
+                        continue  # Garbage variant name
+
+                    phys_base = lc_phys - LC_OFFSET
+                    p3_hits += 1
+
+                    print(f"[HaloCaster] P3 hit: base=0x{phys_base:X} "
+                          f"lc={lc_val} gt={gt_val} variant='{vn}' "
+                          f"score={score}")
+                    diag[f'p3_hit_0x{phys_base:X}'] = {
+                        'life_cycle': lc_val, 'game_type': gt_val,
+                        'variant': vn or '(empty)', 'score': score,
+                        'lc_phys': f'0x{lc_phys:X}', 'vi_phys': f'0x{vi_phys:X}'
+                    }
+
+                    if score > p3_best_score:
+                        p3_best_score = score
+                        p3_best_base = ram_hva + phys_base
+                        p3_best_offset = phys_base
+        except Exception as e:
+            diag['xbe_phase3_error'] = str(e)
+
+        diag['xbe_phase3'] = f'{p3_hits} hits'
+        print(f"[HaloCaster] Phase 3: {p3_hits} hits, best={p3_best_score}")
+
+        if p3_best_base is not None and p3_best_score > 0:
+            diag['xbe_scan'] = (f'Phase 3 found base at 0x{p3_best_offset:X} '
+                                f'(score={p3_best_score})')
+            diag['xbe_base_delta'] = (f'0x{p3_best_offset - 0x5C000:+X}'
+                                      if p3_best_offset != 0x5C000
+                                      else '0 (unchanged)')
+            return p3_best_base
+
+        diag['xbe_scan'] = 'no valid game data found in RAM'
         return None
 
     # Dedi mode methods
