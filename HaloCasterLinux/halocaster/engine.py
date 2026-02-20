@@ -172,14 +172,10 @@ class HaloCaster:
                 self._apply_dedi_mode(log=True)
 
     def _apply_dedi_mode(self, log: bool = False):
-        """Write dedi mode to memory"""
+        """Write dedi mode to memory - always disable profile on a dedicated server"""
         try:
-            # Write inverted - True dedi mode = False profile_enabled
-            self.mem.write_bool(self._addr_profile_enabled, not self._dedi_mode)
-            # When dedi mode is OFF, clear player 0 name every tick
-            # to prevent the host's ghost profile from reappearing
-            if not self._dedi_mode:
-                self._clear_lobby_player_slot(0)
+            # Always keep profile_enabled=False to prevent ghost profile
+            self.mem.write_bool(self._addr_profile_enabled, False)
             if log:
                 print(f"[HaloCaster] Dedi mode {'enabled' if self._dedi_mode else 'disabled'}")
         except Exception as e:
