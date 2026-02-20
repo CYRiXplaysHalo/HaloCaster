@@ -626,7 +626,7 @@
             debugLog('Starting xemu launch sequence...', 'info');
 
             try {
-                // Step 1: Launch xemu
+                // Step 1: Launch xemu (kills existing if running)
                 debugLog('Spawning xemu process with QMP enabled...', 'info');
                 const launchResp = await fetch('/api/launch', {
                     method: 'POST',
@@ -653,8 +653,9 @@
 
                 if (connectData.success) {
                     connected = true;
-                    btn.textContent = 'Running';
-                    btn.classList.remove('btn-primary');
+                    btn.textContent = 'Relaunch xemu';
+                    btn.disabled = false;
+                    btn.classList.remove('btn-primary', 'btn-warning');
                     btn.classList.add('btn-success');
                     indicator.classList.add('connected');
                     statusText.textContent = 'Hooked';
@@ -664,8 +665,9 @@
                     }
                     debugLog('Polling started at 10Hz', 'info');
                 } else {
-                    btn.textContent = 'xemu Running';
-                    btn.classList.remove('btn-primary');
+                    btn.textContent = 'Relaunch xemu';
+                    btn.disabled = false;
+                    btn.classList.remove('btn-primary', 'btn-success');
                     btn.classList.add('btn-warning');
                     debugLog('xemu launched but hook failed: ' + (connectData.error || 'Unknown'), 'error');
                 }

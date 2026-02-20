@@ -160,9 +160,9 @@ class HaloCasterWeb:
 
         @self.app.route('/api/launch', methods=['POST'])
         def api_launch():
-            """Launch xemu with QMP enabled"""
+            """Launch xemu with QMP enabled - kills existing instance first"""
             if self.xemu_proc and self.xemu_proc.poll() is None:
-                return jsonify({'success': False, 'error': 'xemu already running'})
+                self._kill_xemu()
 
             data = request.get_json(silent=True) or {}
             iso_path = data.get('iso', self.default_iso)
@@ -385,6 +385,34 @@ class HaloCasterWeb:
                 state_dict = self.hc.current_state.to_dict()
                 state_dict['connected'] = self.hc.connected
                 emit('state', state_dict)
+
+    def _kill_xemu(self):
+        """Kill running xemu process and clean up state"""
+        if self.xemu_proc and self.xemu_proc.poll() is None:
+            pid = self.xemu_proc.pid
+            print(f"[Web] Killing xemu (PID {pid})...")
+            self.socketio.emit('debug', {'message': f'Killing xemu (PID {pid})...', 'type': 'info'})
+
+            # Stop polling and disconnect engine
+            self.hc.stop_polling()
+            self.hc.disconnect()
+
+            # Kill the process
+            import signal
+            try:
+                os.killpg(os.getpgid(pid), signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                self.xemu_proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(os.getpgid(pid), signal.SIGKILL)
+                self.xemu_proc.wait(timeout=3)
+
+            self.xemu_proc = None
+            print(f"[Web] xemu killed")
+            self.socketio.emit('debug', {'message': 'xemu killed', 'type': 'info'})
+            time.sleep(1)  # Brief pause before relaunch
 
     def _send_f6_snapshot(self):
         """Load snapshot via QMP"""
