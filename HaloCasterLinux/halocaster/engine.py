@@ -174,12 +174,12 @@ class HaloCaster:
         try:
             # Write inverted - True dedi mode = False profile_enabled
             self.mem.write_bool(self._addr_profile_enabled, not self._dedi_mode)
+            # When dedi mode is OFF, clear player 0 name every tick
+            # to prevent the host's ghost profile from reappearing
+            if not self._dedi_mode:
+                self._clear_lobby_player_slot(0)
             if log:
                 print(f"[HaloCaster] Dedi mode {'enabled' if self._dedi_mode else 'disabled'}")
-                # When disabling dedi mode, clear player 0 lobby slot name
-                # to prevent ghost profile from appearing
-                if not self._dedi_mode:
-                    self._clear_lobby_player_slot(0)
         except Exception as e:
             print(f"[WARNING] Failed to set dedi mode: {e}")
 
