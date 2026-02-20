@@ -163,18 +163,21 @@ class HaloCaster:
     def set_dedi_mode(self, enabled: bool):
         """Set dedicated server mode (disables profile selection)"""
         self._dedi_mode = enabled
-        if self._connected and self.mem:
+        if enabled and self._connected and self.mem:
             life_cycle = self.get_life_cycle()
             if life_cycle == LifeCycle.IN_LOBBY:
                 self._apply_dedi_mode(log=True)
+        if not enabled:
+            print("[HaloCaster] Dedi mode disabled — no memory writes")
 
     def _apply_dedi_mode(self, log: bool = False):
-        """Write dedi mode to memory - only touch profile_enabled when dedi is on"""
+        """Write profile_enabled=False to memory. Only called when dedi mode is ON."""
+        if not self._dedi_mode:
+            return
         try:
-            if self._dedi_mode:
-                self.mem.write_bool(self._addr_profile_enabled, False)
+            self.mem.write_bool(self._addr_profile_enabled, False)
             if log:
-                print(f"[HaloCaster] Dedi mode {'enabled' if self._dedi_mode else 'disabled'}")
+                print("[HaloCaster] Dedi mode enabled — profile_enabled set to False")
         except Exception as e:
             print(f"[WARNING] Failed to set dedi mode: {e}")
 
@@ -433,9 +436,9 @@ class HaloCaster:
                     # In lobby/pre-game, read from lobby_players structure
                     state.players = self.get_lobby_players()
 
-            # Apply dedi mode continuously every poll tick (like Windows)
-            # Must be written every tick so toggling OFF actually takes effect
-            self._apply_dedi_mode()
+            # Apply dedi mode only in lobby — writing during gameplay interferes with spawns
+            if state.life_cycle in (LifeCycle.IN_LOBBY, LifeCycle.PRE_GAME):
+                self._apply_dedi_mode()
 
             # Stop movement logging when game ends
             if state.life_cycle == LifeCycle.POST_GAME and prev_life_cycle == LifeCycle.IN_GAME:
@@ -475,6 +478,7 @@ class HaloCaster:
     def _poll_loop(self, hz: float):
         """Main polling loop"""
         interval = 1.0 / hz
+        consecutive_errors = 0
 
         while self._running:
             start = time.perf_counter()
@@ -482,8 +486,18 @@ class HaloCaster:
             try:
                 state = self.get_game_state()
                 self._notify_callbacks(state)
+                consecutive_errors = 0
             except Exception as e:
-                print(f"[ERROR] Poll error: {e}")
+                consecutive_errors += 1
+                print(f"[ERROR] Poll error ({consecutive_errors}): {e}")
+                if consecutive_errors >= 5 and self._connected:
+                    print("[ERROR] Too many consecutive poll failures, marking disconnected")
+                    self._connected = False
+                    # Send a disconnected state so frontend updates
+                    error_state = GameState()
+                    error_state.timestamp = datetime.now()
+                    self._current_state = error_state
+                    self._notify_callbacks(error_state)
 
             # Maintain timing
             elapsed = time.perf_counter() - start
