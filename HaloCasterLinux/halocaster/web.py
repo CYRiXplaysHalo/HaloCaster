@@ -430,7 +430,7 @@ class HaloCasterWeb:
             # Start warmup A-button loop if enabled
             if self.hc._warmup_mode:
                 time.sleep(1)
-                self._start_warmup_loop(skip_snapshot=True)
+                self._start_warmup_loop()
         except Exception as e:
             self.socketio.emit('debug', {'message': f'Snapshot load failed: {e}', 'type': 'error'})
 
@@ -509,21 +509,12 @@ class HaloCasterWeb:
         self._pass_leader_thread = threading.Thread(target=_loop, daemon=True)
         self._pass_leader_thread.start()
 
-    def _start_warmup_loop(self, skip_snapshot: bool = False):
+    def _start_warmup_loop(self):
         """Spam A button to start match for warmup mode"""
         if self._warmup_thread is not None:
             return  # Already running
 
         def _loop():
-            # Load snapshot first (unless already loaded by _send_f6_snapshot)
-            if not skip_snapshot:
-                try:
-                    self.socketio.emit('debug', {'message': 'Warmup: loading snapshot...', 'type': 'info'})
-                    result = self.hc.qmp.human_command("loadvm dedi")
-                    self.socketio.emit('debug', {'message': f'Warmup: snapshot {result or "OK"}', 'type': 'success'})
-                except Exception as e:
-                    self.socketio.emit('debug', {'message': f'Warmup: snapshot failed: {e}', 'type': 'error'})
-
             self.socketio.emit('debug', {'message': 'Warmup: A button loop started', 'type': 'info'})
             time.sleep(5)  # Initial delay
             while self.hc._warmup_mode:
