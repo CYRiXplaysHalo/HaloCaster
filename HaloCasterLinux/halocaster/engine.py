@@ -181,26 +181,9 @@ class HaloCaster:
 
     # Warmup mode methods
     def set_warmup_mode(self, enabled: bool):
-        """Set warmup mode (local spawns until 3+ players then maxes respawn)"""
+        """Set warmup mode (spams A button to start match)"""
         self._warmup_mode = enabled
         print(f"[HaloCaster] Warmup mode {'enabled' if enabled else 'disabled'}")
-
-    def _apply_warmup_mode(self, player_count: int, log: bool = False):
-        """Apply warmup mode: max respawn timer for local player when 3+ players"""
-        try:
-            # Local player is always slot 0
-            player_addr = (self._addr_game_state_players + 0x4C +
-                          (0 * GAME_STATE_PLAYER_STRIDE))
-            respawn_addr = player_addr + GameStatePlayerOffsets.RESPAWN_TIME
-
-            if player_count >= 3:
-                # 3+ players: max out respawn timer so local never respawns
-                self.mem.write_int(respawn_addr, 0x7FFFFFFF)
-                if log:
-                    print(f"[HaloCaster] Warmup: benching local ({player_count} players)")
-            # When < 3 players, don't touch respawn_time - let the engine handle it
-        except Exception as e:
-            print(f"[WARNING] Failed to apply warmup mode: {e}")
 
     def get_player_identity(self, player_index: int) -> PlayerIdentity:
         """Read player identity (Xbox ID, MAC address)"""
@@ -445,10 +428,6 @@ class HaloCaster:
             # Apply dedi mode continuously every poll tick (like Windows)
             # Must be written every tick so toggling OFF actually takes effect
             self._apply_dedi_mode()
-
-            # Apply warmup mode during in-game
-            if self._warmup_mode and state.life_cycle == LifeCycle.IN_GAME:
-                self._apply_warmup_mode(len(state.players))
 
             # Stop movement logging when game ends
             if state.life_cycle == LifeCycle.POST_GAME and prev_life_cycle == LifeCycle.IN_GAME:

@@ -482,7 +482,7 @@ class HaloCasterWeb:
         self._pass_leader_thread.start()
 
     def _start_warmup_loop(self, skip_snapshot: bool = False):
-        """Load snapshot and spam A button to start match for warmup mode"""
+        """Spam A button to start match for warmup mode"""
         if self._warmup_thread is not None:
             return  # Already running
 
