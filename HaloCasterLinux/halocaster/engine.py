@@ -59,6 +59,7 @@ class HaloCaster:
         self._dedi_mode: bool = True  # Default enabled
         self._warmup_mode: bool = False  # Warmup: local spawns until 3+ players
         self._auto_export: bool = True  # Auto export on post-game
+        self._paused = False  # Pause polling (e.g. during snapshot load)
 
         # Player tracking - preserves stats for quit players
         self._player_tracker = PlayerTracker()
@@ -159,6 +160,39 @@ class HaloCaster:
     def get_life_cycle(self) -> int:
         """Get current life cycle state"""
         return self.mem.read_int(self._addr_life_cycle)
+
+    def pause_polling(self):
+        """Pause the poll loop (e.g. during snapshot load)"""
+        self._paused = True
+        print("[HaloCaster] Polling paused")
+
+    def resume_polling(self):
+        """Resume the poll loop after pause"""
+        self._paused = False
+        print("[HaloCaster] Polling resumed")
+
+    def re_resolve_addresses(self):
+        """Re-resolve host_base and all derived addresses (call after snapshot load)"""
+        if not self.qmp:
+            return
+        try:
+            new_base = self.qmp.translate(0x80000000) + 0x5C000
+            if new_base != self.host_base:
+                print(f"[HaloCaster] host_base changed: 0x{self.host_base:X} → 0x{new_base:X}")
+            self.host_base = new_base
+            self._addr_game_stats = self.host_base + Offsets.GAME_STATS
+            self._addr_medal_stats = self.host_base + Offsets.MEDAL_STATS
+            self._addr_weapon_stats = self.host_base + Offsets.WEAPON_STATS
+            self._addr_life_cycle = self.host_base + Offsets.LIFE_CYCLE
+            self._addr_variant_info = self.host_base + Offsets.VARIANT_INFO
+            self._addr_session_players = self.host_base + Offsets.SESSION_PLAYERS
+            self._addr_results_extra = self.host_base + Offsets.GAME_RESULTS_EXTRA
+            self._addr_profile_enabled = self.host_base + Offsets.PROFILE_ENABLED
+            self._addr_game_state_players = self.host_base + Offsets.GAME_STATE_PLAYERS
+            self._addr_lobby_players = self.host_base + Offsets.LOBBY_PLAYERS
+            print(f"[HaloCaster] Addresses re-resolved (base: 0x{self.host_base:X})")
+        except Exception as e:
+            print(f"[WARNING] Address re-resolution failed: {e}")
 
     # Dedi mode methods
     def set_dedi_mode(self, enabled: bool):
@@ -267,16 +301,14 @@ class HaloCaster:
 
         session_addr = self._addr_session_players + (player_index * 0xA4)
 
-        # Build regions for batch read
+        # Build regions for batch read — weapons as single contiguous block
+        weapon_total = MAX_WEAPONS * WEAPON_STAT_SIZE
         regions = [
-            (game_addr, 0x36),       # Game stats
-            (medal_addr, 0x30),      # Medal stats
-            (session_addr, 0x80),    # Session player info
+            (game_addr, 0x36),          # Game stats
+            (medal_addr, 0x30),         # Medal stats
+            (session_addr, 0x80),       # Session player info
+            (weapon_base, weapon_total), # All weapons in one read
         ]
-
-        # Add weapon regions
-        for w in range(MAX_WEAPONS):
-            regions.append((weapon_base + (w * WEAPON_STAT_SIZE), WEAPON_STAT_SIZE))
 
         try:
             data = self.mem.read_multiple(regions)
@@ -298,9 +330,11 @@ class HaloCaster:
                 stats.team = session_data[0x7C]
                 stats.team_name = Team.name(stats.team)
 
-            # Parse weapon stats
+            # Parse weapon stats from contiguous block
+            weapon_block = data[3]
             for w in range(MAX_WEAPONS):
-                weapon_data = data[3 + w]
+                offset = w * WEAPON_STAT_SIZE
+                weapon_data = weapon_block[offset:offset + WEAPON_STAT_SIZE]
                 ws = parse_weapon_stats(weapon_data, w)
                 if ws.kills > 0 or ws.deaths > 0 or ws.shots_fired > 0:
                     stats.weapons[ws.name] = ws
@@ -403,9 +437,20 @@ class HaloCaster:
             elif state.life_cycle != LifeCycle.IN_GAME:
                 self._game_start_time = None
 
+            # During PRE_GAME the map is loading — only read life_cycle and
+            # variant info, skip all player reads so xemu can load in peace.
+            if state.life_cycle == LifeCycle.PRE_GAME:
+                state.variant = self.get_variant_info()
+                # Still apply dedi mode write during pregame
+                if self._dedi_mode:
+                    self._apply_dedi_mode()
+                self._last_life_cycle = state.life_cycle
+                self._current_state = state
+                return state
+
             state.variant = self.get_variant_info()
 
-            if state.life_cycle in (LifeCycle.IN_LOBBY, LifeCycle.PRE_GAME,
+            if state.life_cycle in (LifeCycle.IN_LOBBY,
                                      LifeCycle.IN_GAME, LifeCycle.POST_GAME):
 
                 if state.life_cycle in (LifeCycle.IN_GAME, LifeCycle.POST_GAME):
@@ -423,11 +468,11 @@ class HaloCaster:
                         for player in current_players:
                             self._movement_logger.record_player_state(player)
                 else:
-                    # In lobby/pre-game, read from lobby_players structure
+                    # In lobby, read from lobby_players structure
                     state.players = self.get_lobby_players()
 
             # Apply dedi mode only in lobby and only when dedi mode is on
-            if self._dedi_mode and state.life_cycle in (LifeCycle.IN_LOBBY, LifeCycle.PRE_GAME):
+            if self._dedi_mode and state.life_cycle == LifeCycle.IN_LOBBY:
                 self._apply_dedi_mode()
 
             # Stop movement logging when game ends
@@ -469,9 +514,21 @@ class HaloCaster:
         """Main polling loop"""
         interval = 1.0 / hz
         consecutive_errors = 0
+        drain_counter = 0
 
         while self._running:
+            # While paused (e.g. snapshot loading), sleep and skip reads
+            if self._paused:
+                time.sleep(0.25)
+                continue
+
             start = time.perf_counter()
+
+            # Drain QMP events every ~5 seconds to prevent socket backlog
+            drain_counter += 1
+            if drain_counter >= int(hz * 5) and self.qmp:
+                drain_counter = 0
+                self.qmp.drain_events()
 
             try:
                 state = self.get_game_state()

@@ -117,6 +117,25 @@ class QMPClient:
         hva = self.gpa2hva(gpa)
         return hva
 
+    def drain_events(self):
+        """Read and discard any queued QMP events to prevent socket backlog"""
+        if not self.sock:
+            return
+        try:
+            self.sock.setblocking(False)
+            while True:
+                try:
+                    data = self.sock.recv(4096)
+                    if not data:
+                        break
+                except BlockingIOError:
+                    break  # No more data queued
+        except Exception:
+            pass
+        finally:
+            if self.sock:
+                self.sock.settimeout(10)
+
     @property
     def connected(self) -> bool:
         return self._connected
