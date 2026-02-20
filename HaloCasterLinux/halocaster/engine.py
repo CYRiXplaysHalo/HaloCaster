@@ -375,24 +375,82 @@ class HaloCaster:
     # XBE header magic: "XBEH" = bytes 0x58 0x42 0x45 0x48
     _XBE_MAGIC = b'XBEH'
 
+    # Maximum valid XBE base physical offset: 64MB minus the largest data offset
+    # ensures base + offset stays within guest RAM.
+    _MAX_BASE_PHYS = 0x4000000 - max(
+        0x35E4F04,   # LIFE_CYCLE
+        0x360558C,   # TAGS
+        0x35AD0EC + 0x44,  # VARIANT_INFO + game_type byte
+    )
+
+    def _score_candidate(self, ram_hva: int, phys_offset: int) -> tuple:
+        """Test a candidate XBE base at the given physical offset.
+        Returns (score, info_dict).  score=-1 means out-of-range/unreadable."""
+        candidate_base = ram_hva + phys_offset
+        score = 0
+        info = {}
+        try:
+            # Read life_cycle
+            lc_raw = self.mem.read(candidate_base + Offsets.LIFE_CYCLE, 4)
+            lc_val = struct.unpack('<i', lc_raw)[0]
+            info['life_cycle'] = lc_val
+
+            # Read variant_info (name + game_type)
+            vi_raw = self.mem.read(candidate_base + Offsets.VARIANT_INFO, 0x44)
+            gt_val = vi_raw[0x40] if len(vi_raw) > 0x40 else -1
+            variant_name = vi_raw[:32].decode('utf-16-le', errors='replace').split('\x00')[0]
+            info['game_type'] = gt_val
+            info['variant'] = variant_name or '(empty)'
+
+            in_range = (lc_val in self._VALID_LIFE_CYCLES and
+                        gt_val in self._VALID_GAME_TYPES)
+            info['in_range'] = in_range
+            if not in_range:
+                info['score'] = -1
+                return (-1, info)
+
+            # Score components:
+            #   +4  life_cycle > 0  (active game state)
+            #   +3  game_type > 0   (actual game type selected)
+            #   +2  variant name non-empty
+            #   +1  variant name is printable ASCII (not garbage)
+            if lc_val > 0:
+                score += 4
+            if gt_val > 0:
+                score += 3
+            if variant_name:
+                score += 2
+                if all(32 <= ord(c) < 127 for c in variant_name):
+                    score += 1
+            info['score'] = score
+            return (score, info)
+        except Exception as e:
+            info['error'] = str(e)
+            info['score'] = -1
+            return (-1, info)
+
     def _scan_for_xbe_base(self, ram_hva: int, diag: dict) -> Optional[int]:
-        """Scan guest physical RAM for the XBE header magic to find the actual XBE base.
+        """Scan guest physical RAM to find the real Halo 2 XBE base.
         Returns the corrected host_base, or None if scan fails.
         ram_hva is the host virtual address of guest physical address 0.
 
-        Uses score-based candidate selection: all XBEH hits are evaluated and the
-        candidate with the highest confidence score wins.  A candidate where every
-        field is zero (uninitialised memory) is rejected."""
-        print("[HaloCaster] Data invalid — scanning guest RAM for XBE header...")
+        Phase 1: Scan all 64MB for XBEH magic, score each candidate.
+        Phase 2: If Phase 1 produces no high-confidence hit (score <= 0),
+                 brute-force page-aligned offsets checking for valid game data."""
+        print("[HaloCaster] Data invalid — scanning guest RAM for XBE base...")
         diag['xbe_scan'] = 'scanning...'
 
-        # Scan first 4MB of guest RAM in 64KB chunks
-        SCAN_SIZE = 4 * 1024 * 1024  # 4MB
-        CHUNK_SIZE = 64 * 1024  # 64KB chunks
+        best_score = -1
+        best_base = None
+        best_offset = None
+
+        # ── Phase 1: XBEH magic scan (full 64MB) ────────────────────────
+        TOTAL_RAM = 64 * 1024 * 1024
+        CHUNK_SIZE = 64 * 1024
         found_offsets = []
 
         try:
-            for chunk_start in range(0, SCAN_SIZE, CHUNK_SIZE):
+            for chunk_start in range(0, TOTAL_RAM, CHUNK_SIZE):
                 chunk = self.mem.read(ram_hva + chunk_start, CHUNK_SIZE)
                 pos = 0
                 while True:
@@ -400,95 +458,79 @@ class HaloCaster:
                     if idx == -1:
                         break
                     phys_offset = chunk_start + idx
-                    found_offsets.append(phys_offset)
+                    # Only consider offsets where base + max_offset fits in RAM
+                    if phys_offset <= self._MAX_BASE_PHYS:
+                        found_offsets.append(phys_offset)
                     pos = idx + 1
         except Exception as e:
-            diag['xbe_scan'] = f'scan failed: {e}'
-            return None
-
-        if not found_offsets:
-            diag['xbe_scan'] = 'no XBE header found in first 4MB'
-            return None
+            diag['xbe_scan_phase1'] = f'scan error at 0x{chunk_start:X}: {e}'
+            # Continue with whatever we found so far
 
         diag['xbe_scan_hits'] = [f'0x{off:X}' for off in found_offsets]
-        print(f"[HaloCaster] Found XBE magic at physical offsets: "
-              f"{[f'0x{o:X}' for o in found_offsets]}")
-
-        # Score every candidate and pick the best one
-        best_score = -1
-        best_base = None
-        best_offset = None
+        if found_offsets:
+            print(f"[HaloCaster] Phase 1: XBEH magic at: "
+                  f"{[f'0x{o:X}' for o in found_offsets]}")
+        else:
+            print("[HaloCaster] Phase 1: no XBEH headers found in 64MB")
 
         for phys_offset in found_offsets:
-            candidate_base = ram_hva + phys_offset
-            score = 0
-            info = {}
-            try:
-                # Read life_cycle
-                lc_addr = candidate_base + Offsets.LIFE_CYCLE
-                lc_raw = self.mem.read(lc_addr, 4)
-                lc_val = struct.unpack('<i', lc_raw)[0]
-                info['life_cycle'] = lc_val
+            score, info = self._score_candidate(ram_hva, phys_offset)
+            diag[f'xbe_candidate_0x{phys_offset:X}'] = info
+            tag = f"lc={info.get('life_cycle','?')} gt={info.get('game_type','?')} " \
+                  f"variant='{info.get('variant','?')}' score={score}"
+            print(f"[HaloCaster]   XBE@0x{phys_offset:X}: {tag}")
+            if score > best_score:
+                best_score = score
+                best_base = ram_hva + phys_offset
+                best_offset = phys_offset
 
-                # Read variant_info (name + game_type)
-                vi_addr = candidate_base + Offsets.VARIANT_INFO
-                vi_raw = self.mem.read(vi_addr, 0x44)
-                gt_val = vi_raw[0x40] if len(vi_raw) > 0x40 else -1
-                variant_name = vi_raw[:32].decode('utf-16-le', errors='replace').split('\x00')[0]
-                info['game_type'] = gt_val
-                info['variant'] = variant_name or '(empty)'
+        # ── Phase 2: brute-force page-aligned scan ──────────────────────
+        # Only needed if Phase 1 didn't produce a high-confidence hit.
+        if best_score <= 0:
+            print("[HaloCaster] Phase 2: brute-force scanning page-aligned offsets...")
+            diag['xbe_phase2'] = 'scanning...'
+            PAGE = 0x1000  # 4KB pages
+            # The XBE base can't be beyond _MAX_BASE_PHYS or data would
+            # exceed 64MB.  Scan every page-aligned offset up to that limit.
+            candidates_tried = 0
+            for phys_offset in range(0, min(self._MAX_BASE_PHYS + 1, TOTAL_RAM), PAGE):
+                score, info = self._score_candidate(ram_hva, phys_offset)
+                candidates_tried += 1
+                if score > 0:
+                    # Only log hits that actually look like real data
+                    tag = (f"lc={info.get('life_cycle','?')} "
+                           f"gt={info.get('game_type','?')} "
+                           f"variant='{info.get('variant','?')}' score={score}")
+                    print(f"[HaloCaster]   P2 hit @0x{phys_offset:X}: {tag}")
+                    diag[f'p2_candidate_0x{phys_offset:X}'] = info
+                    if score > best_score:
+                        best_score = score
+                        best_base = ram_hva + phys_offset
+                        best_offset = phys_offset
+            diag['xbe_phase2'] = f'tried {candidates_tried} page offsets'
+            print(f"[HaloCaster] Phase 2: tested {candidates_tried} offsets, "
+                  f"best score={best_score}")
 
-                # Must be in valid range to be considered at all
-                in_range = (lc_val in self._VALID_LIFE_CYCLES and
-                            gt_val in self._VALID_GAME_TYPES)
-                info['in_range'] = in_range
-
-                if not in_range:
-                    info['score'] = 0
-                    print(f"[HaloCaster] XBE@0x{phys_offset:X}: lc={lc_val} gt={gt_val} "
-                          f"variant='{variant_name}' — OUT OF RANGE")
-                else:
-                    # Score components:
-                    #   +4  life_cycle > 0  (active game state)
-                    #   +3  game_type > 0   (actual game type selected)
-                    #   +2  variant name non-empty
-                    #   +1  variant name is printable ASCII (not garbage)
-                    if lc_val > 0:
-                        score += 4
-                    if gt_val > 0:
-                        score += 3
-                    if variant_name:
-                        score += 2
-                        if all(32 <= ord(c) < 127 for c in variant_name):
-                            score += 1
-
-                    info['score'] = score
-                    print(f"[HaloCaster] XBE@0x{phys_offset:X}: lc={lc_val} gt={gt_val} "
-                          f"variant='{variant_name}' score={score}")
-
-                diag[f'xbe_candidate_0x{phys_offset:X}'] = info
-
-                if in_range and score > best_score:
-                    best_score = score
-                    best_base = candidate_base
-                    best_offset = phys_offset
-
-            except Exception as e:
-                print(f"[HaloCaster] XBE@0x{phys_offset:X}: read failed: {e}")
-                diag[f'xbe_candidate_0x{phys_offset:X}'] = {'error': str(e)}
-                continue
-
-        if best_base is not None:
-            diag['xbe_scan'] = (f'best candidate at physical 0x{best_offset:X} '
+        # ── Result ──────────────────────────────────────────────────────
+        if best_base is not None and best_score > 0:
+            diag['xbe_scan'] = (f'found base at physical 0x{best_offset:X} '
                                 f'(score={best_score}, was 0x5C000)')
             diag['xbe_base_delta'] = (f'0x{best_offset - 0x5C000:+X}'
                                       if best_offset != 0x5C000 else '0 (unchanged)')
-            print(f"[HaloCaster] Using best XBE base: physical 0x{best_offset:X} "
+            print(f"[HaloCaster] ✓ Using XBE base: physical 0x{best_offset:X} "
                   f"(score={best_score})")
             return best_base
 
-        diag['xbe_scan'] = (f'found {len(found_offsets)} XBEH headers but none '
-                            f'produced valid data')
+        # Fall back to best score-0 candidate from Phase 1 (all-zero data
+        # but valid header) — better than nothing
+        if best_base is not None and best_score == 0:
+            diag['xbe_scan'] = (f'weak candidate at physical 0x{best_offset:X} '
+                                f'(score=0, all fields zero — may be uninitialised)')
+            print(f"[HaloCaster] ⚠ Using weak XBE base: physical 0x{best_offset:X} "
+                  f"(score=0)")
+            return best_base
+
+        diag['xbe_scan'] = 'no valid XBE base found in 64MB'
         return None
 
     # Dedi mode methods
