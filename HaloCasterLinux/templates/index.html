@@ -746,6 +746,26 @@
                         debugLog(`  ${k}: name="${v.name}" hex=[${v.hex_48}]`, hasName ? 'info' : 'warning');
                     }
                 }
+                // Phase 4: Page table walk results
+                if (d.cr3) {
+                    debugLog(`CR3: ${d.cr3}`, 'info');
+                }
+                for (const [k, v] of Object.entries(d)) {
+                    if (k.startsWith('pt_walk_')) {
+                        const ok = typeof v === 'string' && v.startsWith('OK');
+                        debugLog(`Page table (${k.replace('pt_walk_','')}): ${v}`, ok ? 'success' : 'warning');
+                    }
+                    if (k.startsWith('pt_lobby_player_') && typeof v === 'object') {
+                        const hasName = v.name && v.name !== '(empty)';
+                        debugLog(`  PT ${k.replace('pt_','')}: name="${v.name}"`, hasName ? 'success' : 'warning');
+                    }
+                }
+                if (d.pt_life_cycle !== undefined) {
+                    debugLog(`PT life cycle: ${d.pt_life_cycle}`, 'success');
+                }
+                if (d.pt_variant) {
+                    debugLog(`PT variant: "${d.pt_variant}"`, 'success');
+                }
 
                 if (data.success) {
                     debugLog('Re-hook complete!', 'success');

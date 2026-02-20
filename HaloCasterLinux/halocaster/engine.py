@@ -3,11 +3,12 @@ HaloCaster Engine
 Core stat reading and polling logic
 """
 
+import re
 import struct
 import time
 import threading
 from datetime import datetime
-from typing import Optional, Callable, List
+from typing import Optional, Callable, List, Dict
 
 from .memory import MemoryReader, find_xemu_pid
 from .qmp import QMPClient, QMPError
@@ -48,6 +49,9 @@ class HaloCaster:
         self._addr_results_extra: int = 0
         self._addr_profile_enabled: int = 0
         self._addr_game_state_players: int = 0
+
+        # Per-offset physical address overrides (set by page table walker)
+        self._pa_overrides: Dict[str, int] = {}
 
         # State
         self._connected = False
@@ -377,7 +381,8 @@ class HaloCaster:
                 except:
                     pass
 
-                # Dump first 3 lobby player slots to diagnose garbled names
+                # Check if lobby player data is valid at the scan-found base
+                lobby_valid = False
                 try:
                     for pi in range(1, 4):  # slots 1-3
                         lp_addr = self._addr_lobby_players + (pi * LOBBY_PLAYER_STRIDE)
@@ -392,8 +397,61 @@ class HaloCaster:
                         print(f"[HaloCaster] Lobby player {pi}: "
                               f"name='{lp_name or '(empty)'}' "
                               f"hex={lp_hex[:60]}...")
+                        if lp_name and len(lp_name) >= 2 and all(
+                            32 <= ord(c) < 127 for c in lp_name
+                        ):
+                            lobby_valid = True
                 except Exception as e:
                     diag['lobby_player_dump_error'] = str(e)
+
+                # Phase 4: If scan found life_cycle/variant but lobby
+                # players are garbage, the physical pages are scattered.
+                # Walk the Xbox page tables to find each offset's real PA.
+                if not lobby_valid:
+                    diag['lobby_players_valid'] = False
+                    print("[HaloCaster] Lobby player data invalid at "
+                          "scan base — trying page table walk...")
+                    pt_result = self._resolve_via_page_tables(
+                        trans['hva_int'], diag)
+                    if pt_result is not None:
+                        self.host_base = pt_result
+                        # Re-read corrected diagnostics
+                        try:
+                            lc_raw = self.mem.read(self._addr_life_cycle, 4)
+                            lc_val = struct.unpack('<i', lc_raw)[0]
+                            diag['pt_life_cycle'] = lc_val
+                        except:
+                            pass
+                        try:
+                            vi_raw = self.mem.read(
+                                self._addr_variant_info, 0x44)
+                            vn = vi_raw[:32].decode(
+                                'utf-16-le', errors='replace'
+                            ).split('\x00')[0]
+                            gt = vi_raw[0x40] if len(vi_raw) > 0x40 else -1
+                            diag['pt_variant'] = vn or '(empty)'
+                            diag['pt_game_type'] = gt
+                        except:
+                            pass
+                        # Verify lobby players at PT-resolved addresses
+                        try:
+                            for pi in range(1, 4):
+                                lp_addr = (self._addr_lobby_players
+                                           + pi * LOBBY_PLAYER_STRIDE)
+                                lp_raw = self.mem.read(lp_addr, 0x44)
+                                lp_name = lp_raw[:32].decode(
+                                    'utf-16-le', errors='replace'
+                                ).split('\x00')[0]
+                                lp_hex = ' '.join(
+                                    f'{b:02x}' for b in lp_raw[:48])
+                                diag[f'pt_lobby_player_{pi}'] = {
+                                    'name': lp_name or '(empty)',
+                                    'hex_48': lp_hex
+                                }
+                                print(f"[HaloCaster] PT lobby {pi}: "
+                                      f"name='{lp_name or '(empty)'}'")
+                        except Exception as e:
+                            diag['pt_lobby_error'] = str(e)
 
         # 11. Reset engine state for fresh start
         self._player_tracker.clear()
@@ -740,6 +798,182 @@ class HaloCaster:
             return p3_best_base
 
         diag['xbe_scan'] = 'no valid game data found in RAM'
+        return None
+
+    # ── Page table walker ──────────────────────────────────────────────
+
+    def _get_cr3(self) -> Optional[int]:
+        """Read CR3 from xemu via QMP 'info registers'."""
+        try:
+            output = self.qmp.human_command('info registers')
+            m = re.search(r'CR3=([0-9a-fA-F]+)', output)
+            if m:
+                return int(m.group(1), 16)
+        except Exception:
+            pass
+        return None
+
+    def _walk_page_table(self, ram_hva: int, va: int, cr3: int) -> Optional[int]:
+        """Walk x86 non-PAE page tables in physical RAM to translate VA→PA.
+
+        Reads the Page Directory at CR3, then follows to Page Table if needed.
+        Returns the physical address, or None if the page is not present.
+        """
+        # Page Directory Entry
+        pde_idx = (va >> 22) & 0x3FF
+        pde_phys = (cr3 & 0xFFFFF000) + pde_idx * 4
+        pde_raw = self.mem.read(ram_hva + pde_phys, 4)
+        pde = struct.unpack('<I', pde_raw)[0]
+
+        if not (pde & 1):  # Present bit
+            return None
+
+        if pde & 0x80:  # PS bit → 4MB superpage
+            return (pde & 0xFFC00000) | (va & 0x3FFFFF)
+
+        # 4KB page — follow to Page Table
+        pt_phys = pde & 0xFFFFF000
+        pte_idx = (va >> 12) & 0x3FF
+        pte_phys = pt_phys + pte_idx * 4
+        pte_raw = self.mem.read(ram_hva + pte_phys, 4)
+        pte = struct.unpack('<I', pte_raw)[0]
+
+        if not (pte & 1):  # Present bit
+            return None
+
+        return (pte & 0xFFFFF000) | (va & 0xFFF)
+
+    def _resolve_via_page_tables(self, ram_hva: int, diag: dict) -> Optional[int]:
+        """Phase 4: Walk Xbox page tables to find per-offset physical addresses.
+
+        When physical memory is non-contiguous (no single base works for all
+        offsets), this method walks the x86 page tables to translate each game
+        structure's virtual address individually.
+
+        Returns a synthetic host_base OR None.  When successful, sets
+        self._pa_overrides with per-offset physical addresses so that
+        address computation can use individual translations instead of
+        base + offset.
+        """
+        cr3 = self._get_cr3()
+        if cr3 is None:
+            diag['page_table'] = 'failed to read CR3'
+            print("[HaloCaster] Phase 4: could not read CR3")
+            return None
+
+        diag['cr3'] = f'0x{cr3:X}'
+        print(f"[HaloCaster] Phase 4: CR3=0x{cr3:X}, walking page tables...")
+
+        # Key offsets to translate (name, offset, is_required)
+        key_offsets = [
+            ('life_cycle', Offsets.LIFE_CYCLE, True),
+            ('variant_info', Offsets.VARIANT_INFO, True),
+            ('lobby_players', Offsets.LOBBY_PLAYERS, True),
+            ('session_players', Offsets.SESSION_PLAYERS, False),
+            ('game_state_players', Offsets.GAME_STATE_PLAYERS, False),
+            ('game_stats', Offsets.GAME_STATS, False),
+            ('medal_stats', Offsets.MEDAL_STATS, False),
+            ('weapon_stats', Offsets.WEAPON_STATS, False),
+            ('profile_enabled', Offsets.PROFILE_ENABLED, False),
+            ('results_extra', Offsets.GAME_RESULTS_EXTRA, False),
+        ]
+
+        # Try both VA schemes:
+        # 1. Identity-mapped: 0x80000000 + 0x5C000 + offset
+        # 2. User-mode: 0x10000 + offset
+        va_schemes = [
+            ('identity', lambda off: 0x80000000 + 0x5C000 + off),
+            ('user', lambda off: 0x10000 + off),
+        ]
+
+        for scheme_name, va_fn in va_schemes:
+            pa_map: Dict[str, int] = {}
+            all_required = True
+
+            for name, offset, required in key_offsets:
+                va = va_fn(offset)
+                pa = self._walk_page_table(ram_hva, va, cr3)
+
+                if pa is not None:
+                    pa_map[name] = pa
+                    print(f"[HaloCaster]   {name}: VA 0x{va:X} → PA 0x{pa:X}")
+                else:
+                    if required:
+                        all_required = False
+                    print(f"[HaloCaster]   {name}: VA 0x{va:X} → unmapped")
+
+            if not all_required:
+                diag[f'pt_walk_{scheme_name}'] = 'required VAs unmapped'
+                continue
+
+            # Verify data at translated addresses
+            try:
+                lc_hva = ram_hva + pa_map['life_cycle']
+                lc_raw = self.mem.read(lc_hva, 4)
+                lc_val = struct.unpack('<i', lc_raw)[0]
+
+                vi_hva = ram_hva + pa_map['variant_info']
+                vi_raw = self.mem.read(vi_hva, 0x44)
+                vn = vi_raw[:32].decode('utf-16-le', errors='replace').split('\x00')[0]
+                gt = vi_raw[0x40] if len(vi_raw) > 0x40 else -1
+
+                print(f"[HaloCaster]   Verify: lc={lc_val} gt={gt} "
+                      f"variant='{vn}'")
+
+                if lc_val not in self._VALID_LIFE_CYCLES:
+                    diag[f'pt_walk_{scheme_name}'] = f'lc={lc_val} invalid'
+                    continue
+                if lc_val == 0 and gt == 0 and not vn:
+                    diag[f'pt_walk_{scheme_name}'] = 'data looks uninitialised'
+                    continue
+
+                # Success! Store per-offset PA overrides
+                diag[f'pt_walk_{scheme_name}'] = (
+                    f'OK: lc={lc_val} gt={gt} variant="{vn}" '
+                    f'({len(pa_map)} offsets resolved)')
+
+                # Build address overrides: offset_name → host address
+                self._pa_overrides = {
+                    name: ram_hva + pa
+                    for name, pa in pa_map.items()
+                }
+
+                # Apply individual addresses
+                if 'life_cycle' in self._pa_overrides:
+                    self._addr_life_cycle = self._pa_overrides['life_cycle']
+                if 'variant_info' in self._pa_overrides:
+                    self._addr_variant_info = self._pa_overrides['variant_info']
+                if 'lobby_players' in self._pa_overrides:
+                    self._addr_lobby_players = self._pa_overrides['lobby_players']
+                if 'session_players' in self._pa_overrides:
+                    self._addr_session_players = self._pa_overrides['session_players']
+                if 'game_state_players' in self._pa_overrides:
+                    self._addr_game_state_players = self._pa_overrides['game_state_players']
+                if 'game_stats' in self._pa_overrides:
+                    self._addr_game_stats = self._pa_overrides['game_stats']
+                if 'medal_stats' in self._pa_overrides:
+                    self._addr_medal_stats = self._pa_overrides['medal_stats']
+                if 'weapon_stats' in self._pa_overrides:
+                    self._addr_weapon_stats = self._pa_overrides['weapon_stats']
+                if 'profile_enabled' in self._pa_overrides:
+                    self._addr_profile_enabled = self._pa_overrides['profile_enabled']
+                if 'results_extra' in self._pa_overrides:
+                    self._addr_results_extra = self._pa_overrides['results_extra']
+
+                # Set host_base to life_cycle - offset (for any code using
+                # host_base + offset directly)
+                synthetic_base = self._pa_overrides['life_cycle'] - Offsets.LIFE_CYCLE
+                print(f"[HaloCaster] Phase 4 ({scheme_name}): page table "
+                      f"walk succeeded, {len(pa_map)} addresses resolved")
+                return synthetic_base
+
+            except Exception as e:
+                diag[f'pt_walk_{scheme_name}_error'] = str(e)
+                print(f"[HaloCaster]   Verify failed: {e}")
+                continue
+
+        diag['page_table'] = 'no valid mapping found'
+        print("[HaloCaster] Phase 4: no valid VA→PA mapping found")
         return None
 
     # Dedi mode methods
