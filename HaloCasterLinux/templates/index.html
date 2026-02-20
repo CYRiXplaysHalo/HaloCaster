@@ -309,6 +309,7 @@
 
         <div class="controls">
             <button class="btn btn-primary" id="launchBtn" onclick="launchXemu()">Launch xemu</button>
+            <button class="btn btn-primary" onclick="rehook()" title="Re-resolve memory addresses after ISO reload">Re-hook</button>
             <label class="toggle-label">
                 <input type="checkbox" id="autoLaunchCheck" checked onchange="toggleAutoLaunch()">
                 <span>Auto Launch</span>
@@ -634,6 +635,21 @@
                 debugLog('Error: ' + e.message, 'error');
                 btn.textContent = 'Launch xemu';
                 btn.disabled = false;
+            }
+        }
+
+        async function rehook() {
+            debugLog('Re-hooking (re-resolving addresses)...', 'info');
+            try {
+                const resp = await fetch('/api/rehook', { method: 'POST' });
+                const data = await resp.json();
+                if (data.success) {
+                    debugLog(`Re-hooked! Base: 0x${data.host_base.toString(16).toUpperCase()}`, 'success');
+                } else {
+                    debugLog('Re-hook failed: ' + (data.error || 'Unknown'), 'error');
+                }
+            } catch (e) {
+                debugLog('Re-hook error: ' + e.message, 'error');
             }
         }
 

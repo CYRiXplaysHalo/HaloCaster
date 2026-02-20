@@ -272,6 +272,31 @@ class HaloCasterWeb:
                 return jsonify({'success': True, 'pass_leader': self._pass_leader})
             return jsonify({'pass_leader': self._pass_leader})
 
+        @self.app.route('/api/rehook', methods=['POST'])
+        def api_rehook():
+            """Re-resolve addresses and reset state (e.g. after ISO reload)"""
+            if not self.hc.connected:
+                return jsonify({'success': False, 'error': 'Not connected'})
+            try:
+                self.hc.pause_polling()
+                time.sleep(0.2)
+                self.hc.re_resolve_addresses()
+                self.hc._player_tracker.clear()
+                self.hc._game_start_time = None
+                self.hc._last_life_cycle = 0
+                self.hc._garbage_count = 0
+                if self.hc.qmp:
+                    self.hc.qmp.drain_events()
+                self.hc.resume_polling()
+                self.socketio.emit('debug', {
+                    'message': f'Re-hooked! Base: 0x{self.hc.host_base:X}',
+                    'type': 'success'
+                })
+                return jsonify({'success': True, 'host_base': self.hc.host_base})
+            except Exception as e:
+                self.hc.resume_polling()
+                return jsonify({'success': False, 'error': str(e)})
+
         @self.app.route('/api/auto_export', methods=['GET', 'POST'])
         def api_auto_export():
             """Get or set auto-export setting"""
