@@ -130,12 +130,8 @@ class HaloCaster:
         self._connected = True
         print("[HaloCaster] Connected successfully!")
 
-        # Always suppress profile on connect to prevent ghost profile.
-        # The game checks profile_enabled during boot - block it now,
-        # then apply the real dedi_mode setting after profile selection passes.
+        # Apply dedi mode on connect
         try:
-            self.mem.write_bool(self._addr_profile_enabled, False)
-            self._suppress_profile_until = time.time() + 10  # Hold False for 10s
             self._apply_dedi_mode(log=True)
         except Exception as e:
             print(f"[WARNING] Could not apply initial dedi mode: {e}")
@@ -175,13 +171,8 @@ class HaloCaster:
     def _apply_dedi_mode(self, log: bool = False):
         """Write dedi mode to memory"""
         try:
-            # During suppression window after connect, always keep False
-            # to prevent ghost profile during game boot
-            if hasattr(self, '_suppress_profile_until') and time.time() < self._suppress_profile_until:
-                self.mem.write_bool(self._addr_profile_enabled, False)
-            else:
-                # Normal operation: write inverted - True dedi mode = False profile_enabled
-                self.mem.write_bool(self._addr_profile_enabled, not self._dedi_mode)
+            # Write inverted - True dedi mode = False profile_enabled
+            self.mem.write_bool(self._addr_profile_enabled, not self._dedi_mode)
             if log:
                 print(f"[HaloCaster] Dedi mode {'enabled' if self._dedi_mode else 'disabled'}")
         except Exception as e:
@@ -344,8 +335,8 @@ class HaloCaster:
         Names, team, and emblem all read from lobby_players (populated during pregame)."""
         players = []
         for i in range(MAX_PLAYERS):
-            # In dedi mode, skip player 0 (the dedicated server's own account)
-            if self._dedi_mode and i == 0:
+            # Always skip player 0 (the host/dedi account - never a real player)
+            if i == 0:
                 continue
             lobby_addr = self._addr_lobby_players + (i * LOBBY_PLAYER_STRIDE)
             try:
@@ -388,8 +379,8 @@ class HaloCaster:
         """Get stats for all active players"""
         players = []
         for i in range(MAX_PLAYERS):
-            # In dedi mode, skip player 0 (the dedicated server's own account)
-            if self._dedi_mode and i == 0:
+            # Always skip player 0 (the host/dedi account - never a real player)
+            if i == 0:
                 continue
             stats = self.get_player_stats(i)
             if stats.name:  # Only include players with names
