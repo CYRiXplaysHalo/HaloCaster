@@ -342,8 +342,8 @@ class HaloCaster:
         Names, team, and emblem all read from lobby_players (populated during pregame)."""
         players = []
         for i in range(MAX_PLAYERS):
-            # In dedi mode, skip player 0 (the dedicated server's own account)
-            if self._dedi_mode and i == 0:
+            # Skip player 0 (always the host account)
+            if i == 0:
                 continue
             lobby_addr = self._addr_lobby_players + (i * LOBBY_PLAYER_STRIDE)
             try:
@@ -386,8 +386,8 @@ class HaloCaster:
         """Get stats for all active players"""
         players = []
         for i in range(MAX_PLAYERS):
-            # In dedi mode, skip player 0 (the dedicated server's own account)
-            if self._dedi_mode and i == 0:
+            # Skip player 0 (always the host account)
+            if i == 0:
                 continue
             stats = self.get_player_stats(i)
             if stats.name:  # Only include players with names
