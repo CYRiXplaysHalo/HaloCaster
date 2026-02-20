@@ -659,18 +659,22 @@
                 }
 
                 // Address verification (direct translate vs offset math)
-                if (d.addr_verify && typeof d.addr_verify === 'object') {
-                    if (d.addr_verify.match) {
-                        debugLog('Addr verify: offset matches direct translate', 'success');
+                if (d.addr_verify) {
+                    if (typeof d.addr_verify === 'object') {
+                        if (d.addr_verify.match) {
+                            debugLog('Addr verify: offset matches direct translate', 'success');
+                        } else {
+                            debugLog(`Addr MISMATCH: offset=${d.addr_verify.via_offset} direct=${d.addr_verify.via_direct}`, 'error');
+                        }
                     } else {
-                        debugLog(`Addr MISMATCH: offset=${d.addr_verify.via_offset} direct=${d.addr_verify.via_direct}`, 'error');
+                        debugLog(`Addr verify: ${d.addr_verify}`, 'error');
                     }
                 }
                 if (d.corrected_base) {
                     debugLog(`Auto-corrected base: ${d.corrected_base}`, 'warning');
                 }
 
-                // Sanity reads
+                // Sanity reads at original offsets
                 if (d.life_cycle_value !== undefined) {
                     debugLog(`Life cycle: ${d.life_cycle_value} raw=[${d.life_cycle_raw}] ${d.life_cycle_valid ? '✓' : '✗ INVALID'}`, d.life_cycle_valid ? 'success' : 'error');
                 }
@@ -679,6 +683,27 @@
                 }
                 if (d.variant_name) {
                     debugLog(`Variant: "${d.variant_name}"`, 'info');
+                }
+
+                // XBE scan results (triggered when data is invalid)
+                if (d.xbe_scan) {
+                    debugLog(`XBE scan: ${d.xbe_scan}`, d.xbe_scan.includes('found valid') ? 'success' : 'info');
+                }
+                if (d.xbe_scan_hits) {
+                    debugLog(`XBE headers at: ${d.xbe_scan_hits.join(', ')}`, 'info');
+                }
+                if (d.xbe_base_delta) {
+                    debugLog(`Base shift: ${d.xbe_base_delta}`, 'warning');
+                }
+                // Corrected reads after XBE scan found new base
+                if (d.corrected_life_cycle !== undefined) {
+                    debugLog(`Corrected life cycle: ${d.corrected_life_cycle} ${d.corrected_lc_valid ? '✓' : '✗'}`, d.corrected_lc_valid ? 'success' : 'error');
+                }
+                if (d.corrected_game_type !== undefined) {
+                    debugLog(`Corrected game type: ${d.corrected_game_type} ${d.corrected_gt_valid ? '✓' : '✗'}`, d.corrected_gt_valid ? 'success' : 'error');
+                }
+                if (d.corrected_variant) {
+                    debugLog(`Corrected variant: "${d.corrected_variant}"`, 'success');
                 }
 
                 if (data.success) {

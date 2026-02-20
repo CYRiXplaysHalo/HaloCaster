@@ -302,6 +302,7 @@ class HaloCaster:
         self._addr_lobby_players = self.host_base + Offsets.LOBBY_PLAYERS
 
         # 9. Diagnostic reads — show raw data at key offsets
+        data_valid = False
         try:
             lc_raw = self.mem.read(self._addr_life_cycle, 4)
             lc_val = struct.unpack('<i', lc_raw)[0]
@@ -310,6 +311,7 @@ class HaloCaster:
             diag['life_cycle_valid'] = lc_val in self._VALID_LIFE_CYCLES
         except Exception as e:
             diag['life_cycle_read'] = f'FAILED: {e}'
+            lc_val = -1
 
         try:
             vi_raw = self.mem.read(self._addr_variant_info, 0x44)
@@ -318,10 +320,47 @@ class HaloCaster:
             diag['variant_name'] = variant_name or '(empty)'
             diag['game_type_value'] = game_type
             diag['game_type_valid'] = game_type in self._VALID_GAME_TYPES
+            data_valid = (lc_val in self._VALID_LIFE_CYCLES and
+                          game_type in self._VALID_GAME_TYPES)
         except Exception as e:
             diag['variant_read'] = f'FAILED: {e}'
 
-        # 10. Reset engine state for fresh start
+        # 10. If data is invalid, scan guest RAM for XBE header to find correct base
+        if not data_valid:
+            scan_result = self._scan_for_xbe_base(trans['hva_int'], diag)
+            if scan_result is not None:
+                # Found a better base — re-apply addresses and re-read
+                self.host_base = scan_result
+                self._addr_game_stats = self.host_base + Offsets.GAME_STATS
+                self._addr_medal_stats = self.host_base + Offsets.MEDAL_STATS
+                self._addr_weapon_stats = self.host_base + Offsets.WEAPON_STATS
+                self._addr_life_cycle = self.host_base + Offsets.LIFE_CYCLE
+                self._addr_variant_info = self.host_base + Offsets.VARIANT_INFO
+                self._addr_session_players = self.host_base + Offsets.SESSION_PLAYERS
+                self._addr_results_extra = self.host_base + Offsets.GAME_RESULTS_EXTRA
+                self._addr_profile_enabled = self.host_base + Offsets.PROFILE_ENABLED
+                self._addr_game_state_players = self.host_base + Offsets.GAME_STATE_PLAYERS
+                self._addr_lobby_players = self.host_base + Offsets.LOBBY_PLAYERS
+
+                # Re-read diagnostics at corrected addresses
+                try:
+                    lc_raw = self.mem.read(self._addr_life_cycle, 4)
+                    lc_val = struct.unpack('<i', lc_raw)[0]
+                    diag['corrected_life_cycle'] = lc_val
+                    diag['corrected_lc_valid'] = lc_val in self._VALID_LIFE_CYCLES
+                except:
+                    pass
+                try:
+                    vi_raw = self.mem.read(self._addr_variant_info, 0x44)
+                    vn = vi_raw[:32].decode('utf-16-le', errors='replace').split('\x00')[0]
+                    gt = vi_raw[0x40] if len(vi_raw) > 0x40 else -1
+                    diag['corrected_variant'] = vn or '(empty)'
+                    diag['corrected_game_type'] = gt
+                    diag['corrected_gt_valid'] = gt in self._VALID_GAME_TYPES
+                except:
+                    pass
+
+        # 11. Reset engine state for fresh start
         self._player_tracker.clear()
         self._game_start_time = None
         self._last_life_cycle = 0
@@ -329,6 +368,78 @@ class HaloCaster:
 
         print(f"[HaloCaster] Full reconnect complete (base: 0x{self.host_base:X})")
         return diag
+
+    # XBE header magic: "XBEH" = bytes 0x58 0x42 0x45 0x48
+    _XBE_MAGIC = b'XBEH'
+
+    def _scan_for_xbe_base(self, ram_hva: int, diag: dict) -> Optional[int]:
+        """Scan guest physical RAM for the XBE header magic to find the actual XBE base.
+        Returns the corrected host_base, or None if scan fails.
+        ram_hva is the host virtual address of guest physical address 0."""
+        print("[HaloCaster] Data invalid — scanning guest RAM for XBE header...")
+        diag['xbe_scan'] = 'scanning...'
+
+        # Scan first 2MB of guest RAM in 64KB chunks (XBE is loaded early in RAM)
+        SCAN_SIZE = 2 * 1024 * 1024  # 2MB
+        CHUNK_SIZE = 64 * 1024  # 64KB chunks
+        found_offsets = []
+
+        try:
+            for chunk_start in range(0, SCAN_SIZE, CHUNK_SIZE):
+                chunk = self.mem.read(ram_hva + chunk_start, CHUNK_SIZE)
+                # Search for XBEH magic in this chunk
+                pos = 0
+                while True:
+                    idx = chunk.find(self._XBE_MAGIC, pos)
+                    if idx == -1:
+                        break
+                    phys_offset = chunk_start + idx
+                    found_offsets.append(phys_offset)
+                    pos = idx + 1
+        except Exception as e:
+            diag['xbe_scan'] = f'scan failed: {e}'
+            return None
+
+        if not found_offsets:
+            diag['xbe_scan'] = 'no XBE header found in first 2MB'
+            return None
+
+        diag['xbe_scan_hits'] = [f'0x{off:X}' for off in found_offsets]
+        print(f"[HaloCaster] Found XBE magic at physical offsets: {[f'0x{o:X}' for o in found_offsets]}")
+
+        # Try each candidate: use it as the XBE base and check if life_cycle reads valid
+        for phys_offset in found_offsets:
+            candidate_base = ram_hva + phys_offset
+            try:
+                # Read life_cycle at candidate base + offset
+                lc_addr = candidate_base + Offsets.LIFE_CYCLE
+                lc_raw = self.mem.read(lc_addr, 4)
+                lc_val = struct.unpack('<i', lc_raw)[0]
+
+                # Read game_type at candidate base + variant_info + 0x40
+                vi_addr = candidate_base + Offsets.VARIANT_INFO
+                vi_raw = self.mem.read(vi_addr, 0x44)
+                gt_val = vi_raw[0x40] if len(vi_raw) > 0x40 else -1
+
+                valid = (lc_val in self._VALID_LIFE_CYCLES and
+                         gt_val in self._VALID_GAME_TYPES)
+
+                print(f"[HaloCaster] XBE@0x{phys_offset:X}: life_cycle={lc_val}, game_type={gt_val} {'✓' if valid else '✗'}")
+                diag[f'xbe_candidate_0x{phys_offset:X}'] = {
+                    'life_cycle': lc_val, 'game_type': gt_val, 'valid': valid
+                }
+
+                if valid:
+                    diag['xbe_scan'] = f'found valid XBE base at physical 0x{phys_offset:X} (was 0x5C000)'
+                    diag['xbe_base_delta'] = f'0x{phys_offset - 0x5C000:+X}' if phys_offset != 0x5C000 else '0 (unchanged)'
+                    print(f"[HaloCaster] Using corrected XBE base: physical 0x{phys_offset:X}")
+                    return candidate_base
+            except Exception as e:
+                print(f"[HaloCaster] XBE@0x{phys_offset:X}: read failed: {e}")
+                continue
+
+        diag['xbe_scan'] = f'found {len(found_offsets)} XBEH headers but none produced valid data'
+        return None
 
     # Dedi mode methods
     def set_dedi_mode(self, enabled: bool):
