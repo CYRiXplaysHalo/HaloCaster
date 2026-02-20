@@ -514,7 +514,15 @@
             } else if (!state.connected && connected) {
                 connected = false;
                 indicator.classList.remove('connected');
-                statusText.textContent = '';
+                statusText.textContent = 'Disconnected';
+                // Reset connect button state
+                const btn = document.getElementById('connectBtn');
+                if (btn) {
+                    btn.textContent = 'Connect';
+                    btn.classList.remove('btn-danger');
+                    btn.classList.add('btn-primary');
+                    btn.disabled = false;
+                }
             }
 
             // Update lobby state

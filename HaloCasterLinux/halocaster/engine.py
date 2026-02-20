@@ -130,11 +130,12 @@ class HaloCaster:
         self._connected = True
         print("[HaloCaster] Connected successfully!")
 
-        # Only write profile_enabled when dedi mode is on
-        try:
-            self._apply_dedi_mode(log=True)
-        except Exception as e:
-            print(f"[WARNING] Could not apply initial dedi mode: {e}")
+        # Only write to memory if dedi mode is on
+        if self._dedi_mode:
+            try:
+                self._apply_dedi_mode(log=True)
+            except Exception as e:
+                print(f"[WARNING] Could not apply initial dedi mode: {e}")
 
         return True
 
@@ -183,6 +184,8 @@ class HaloCaster:
 
     def _clear_lobby_player_slot(self, index: int):
         """Zero out a lobby player slot's name to remove ghost profiles"""
+        if not self._dedi_mode:
+            return
         try:
             slot_addr = self._addr_lobby_players + (index * LOBBY_PLAYER_STRIDE)
             # Zero the name field (first 32 bytes, UTF-16-LE)
