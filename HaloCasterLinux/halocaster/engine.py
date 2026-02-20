@@ -437,20 +437,13 @@ class HaloCaster:
             elif state.life_cycle != LifeCycle.IN_GAME:
                 self._game_start_time = None
 
-            # During PRE_GAME the map is loading — only read life_cycle and
-            # variant info, skip all player reads so xemu can load in peace.
-            if state.life_cycle == LifeCycle.PRE_GAME:
-                state.variant = self.get_variant_info()
-                # Still apply dedi mode write during pregame
-                if self._dedi_mode:
-                    self._apply_dedi_mode()
-                self._last_life_cycle = state.life_cycle
-                self._current_state = state
-                return state
+            # During PRE_GAME the map is loading — skip heavy in-game player reads
+            # but still read lobby_players so the scoreboard shows who's joined.
+            # Only skip the get_all_players() path (session_players + weapons + identity).
 
             state.variant = self.get_variant_info()
 
-            if state.life_cycle in (LifeCycle.IN_LOBBY,
+            if state.life_cycle in (LifeCycle.IN_LOBBY, LifeCycle.PRE_GAME,
                                      LifeCycle.IN_GAME, LifeCycle.POST_GAME):
 
                 if state.life_cycle in (LifeCycle.IN_GAME, LifeCycle.POST_GAME):
@@ -471,8 +464,8 @@ class HaloCaster:
                     # In lobby, read from lobby_players structure
                     state.players = self.get_lobby_players()
 
-            # Apply dedi mode only in lobby and only when dedi mode is on
-            if self._dedi_mode and state.life_cycle == LifeCycle.IN_LOBBY:
+            # Apply dedi mode in lobby/pregame when dedi mode is on
+            if self._dedi_mode and state.life_cycle in (LifeCycle.IN_LOBBY, LifeCycle.PRE_GAME):
                 self._apply_dedi_mode()
 
             # Stop movement logging when game ends
