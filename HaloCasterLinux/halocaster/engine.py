@@ -176,8 +176,21 @@ class HaloCaster:
             self.mem.write_bool(self._addr_profile_enabled, not self._dedi_mode)
             if log:
                 print(f"[HaloCaster] Dedi mode {'enabled' if self._dedi_mode else 'disabled'}")
+                # When disabling dedi mode, clear player 0 lobby slot name
+                # to prevent ghost profile from appearing
+                if not self._dedi_mode:
+                    self._clear_lobby_player_slot(0)
         except Exception as e:
             print(f"[WARNING] Failed to set dedi mode: {e}")
+
+    def _clear_lobby_player_slot(self, index: int):
+        """Zero out a lobby player slot's name to remove ghost profiles"""
+        try:
+            slot_addr = self._addr_lobby_players + (index * LOBBY_PLAYER_STRIDE)
+            # Zero the name field (first 32 bytes, UTF-16-LE)
+            self.mem.write(slot_addr, b'\x00' * 32)
+        except Exception as e:
+            print(f"[WARNING] Failed to clear lobby player slot {index}: {e}")
 
     # Warmup mode methods
     def set_warmup_mode(self, enabled: bool):
