@@ -515,14 +515,6 @@
                 connected = false;
                 indicator.classList.remove('connected');
                 statusText.textContent = 'Disconnected';
-                // Reset connect button state
-                const btn = document.getElementById('connectBtn');
-                if (btn) {
-                    btn.textContent = 'Connect';
-                    btn.classList.remove('btn-danger');
-                    btn.classList.add('btn-primary');
-                    btn.disabled = false;
-                }
             }
 
             // Update lobby state
@@ -581,47 +573,6 @@
             const div = document.createElement('div');
             div.textContent = text;
             return div.innerHTML;
-        }
-
-        async function toggleConnection() {
-            const btn = document.getElementById('connectBtn');
-            const indicator = document.getElementById('statusIndicator');
-            const statusText = document.getElementById('statusText');
-
-            if (!connected) {
-                btn.textContent = 'Connecting...';
-                btn.disabled = true;
-
-                try {
-                    const resp = await fetch('/api/connect', { method: 'POST' });
-                    const data = await resp.json();
-
-                    if (data.success) {
-                        connected = true;
-                        btn.textContent = 'Disconnect';
-                        btn.classList.remove('btn-primary');
-                        btn.classList.add('btn-danger');
-                        indicator.classList.add('connected');
-                        statusText.textContent = 'Hooked';
-                    } else {
-                        alert('Connection failed: ' + (data.error || 'Unknown error'));
-                        btn.textContent = 'Connect';
-                    }
-                } catch (e) {
-                    alert('Connection error: ' + e.message);
-                    btn.textContent = 'Connect';
-                }
-
-                btn.disabled = false;
-            } else {
-                await fetch('/api/disconnect', { method: 'POST' });
-                connected = false;
-                btn.textContent = 'Connect';
-                btn.classList.remove('btn-danger');
-                btn.classList.add('btn-primary');
-                indicator.classList.remove('connected');
-                statusText.textContent = '';
-            }
         }
 
         async function launchXemu() {
