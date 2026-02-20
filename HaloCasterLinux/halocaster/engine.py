@@ -130,12 +130,14 @@ class HaloCaster:
         self._connected = True
         print("[HaloCaster] Connected successfully!")
 
-        # Apply dedi mode immediately on connect (before profile selection)
-        if self._dedi_mode:
-            try:
-                self._apply_dedi_mode(log=True)
-            except Exception as e:
-                print(f"[WARNING] Could not apply initial dedi mode: {e}")
+        # Always disable profile on connect to prevent ghost profile,
+        # then clear player 0 slot, then apply actual dedi mode setting
+        try:
+            self.mem.write_bool(self._addr_profile_enabled, False)
+            self._clear_lobby_player_slot(0)
+            self._apply_dedi_mode(log=True)
+        except Exception as e:
+            print(f"[WARNING] Could not apply initial dedi mode: {e}")
 
         return True
 
