@@ -766,6 +766,17 @@
                 if (d.pt_variant) {
                     debugLog(`PT variant: "${d.pt_variant}"`, 'success');
                 }
+                // Phase 5: Lobby player scan results
+                if (d.lobby_scan) {
+                    const ok = d.lobby_scan.startsWith('found');
+                    debugLog(`Lobby scan: ${d.lobby_scan}`, ok ? 'success' : 'warning');
+                }
+                for (const [k, v] of Object.entries(d)) {
+                    if (k.startsWith('scan_lobby_')) {
+                        const hasName = v && v !== '(empty)';
+                        debugLog(`  Scanned ${k.replace('scan_','')}: "${v}"`, hasName ? 'success' : 'info');
+                    }
+                }
 
                 if (data.success) {
                     debugLog('Re-hook complete!', 'success');

@@ -404,13 +404,14 @@ class HaloCaster:
                 except Exception as e:
                     diag['lobby_player_dump_error'] = str(e)
 
-                # Phase 4: If scan found life_cycle/variant but lobby
+                # Phase 4 & 5: If scan found life_cycle/variant but lobby
                 # players are garbage, the physical pages are scattered.
-                # Walk the Xbox page tables to find each offset's real PA.
                 if not lobby_valid:
                     diag['lobby_players_valid'] = False
                     print("[HaloCaster] Lobby player data invalid at "
                           "scan base — trying page table walk...")
+
+                    # Phase 4: Walk Xbox page tables
                     pt_result = self._resolve_via_page_tables(
                         trans['hva_int'], diag)
                     if pt_result is not None:
@@ -422,36 +423,29 @@ class HaloCaster:
                             diag['pt_life_cycle'] = lc_val
                         except:
                             pass
+
+                    # Phase 5: Physical lobby player scan (fallback)
+                    # Re-check if lobby data is still invalid after Phase 4
+                    lobby_fixed = False
+                    if pt_result is not None:
                         try:
-                            vi_raw = self.mem.read(
-                                self._addr_variant_info, 0x44)
-                            vn = vi_raw[:32].decode(
+                            lp_raw = self.mem.read(
+                                self._addr_lobby_players + LOBBY_PLAYER_STRIDE,
+                                32)
+                            lp_name = lp_raw.decode(
                                 'utf-16-le', errors='replace'
                             ).split('\x00')[0]
-                            gt = vi_raw[0x40] if len(vi_raw) > 0x40 else -1
-                            diag['pt_variant'] = vn or '(empty)'
-                            diag['pt_game_type'] = gt
+                            if lp_name and len(lp_name) >= 2 and all(
+                                32 <= ord(c) < 127 for c in lp_name
+                            ):
+                                lobby_fixed = True
                         except:
                             pass
-                        # Verify lobby players at PT-resolved addresses
-                        try:
-                            for pi in range(1, 4):
-                                lp_addr = (self._addr_lobby_players
-                                           + pi * LOBBY_PLAYER_STRIDE)
-                                lp_raw = self.mem.read(lp_addr, 0x44)
-                                lp_name = lp_raw[:32].decode(
-                                    'utf-16-le', errors='replace'
-                                ).split('\x00')[0]
-                                lp_hex = ' '.join(
-                                    f'{b:02x}' for b in lp_raw[:48])
-                                diag[f'pt_lobby_player_{pi}'] = {
-                                    'name': lp_name or '(empty)',
-                                    'hex_48': lp_hex
-                                }
-                                print(f"[HaloCaster] PT lobby {pi}: "
-                                      f"name='{lp_name or '(empty)'}'")
-                        except Exception as e:
-                            diag['pt_lobby_error'] = str(e)
+
+                    if not lobby_fixed:
+                        print("[HaloCaster] Page table walk didn't fix "
+                              "lobby data — scanning physical RAM...")
+                        self._scan_for_lobby_players(trans['hva_int'], diag)
 
         # 11. Reset engine state for fresh start
         self._player_tracker.clear()
@@ -675,11 +669,15 @@ class HaloCaster:
                     continue
 
                 # Score: variant name quality + non-zero bonuses
-                score = len(vn) * 2  # longer name = more confident
+                score = min(len(vn), 16) * 2  # cap length bonus
                 if lc_val > 0:
                     score += 4
                 if gt_val > 0:
                     score += 3
+                if ' ' in vn:
+                    score += 10
+                if any('a' <= c <= 'z' for c in vn):
+                    score += 6
 
                 print(f"[HaloCaster] P2 hit @0x{phys_offset:X}: lc={lc_val} "
                       f"gt={gt_val} variant='{vn}' score={score}")
@@ -724,10 +722,7 @@ class HaloCaster:
         lc_scan_end = min(LC_OFFSET + max_base, TOTAL_RAM - 4)
 
         SCAN_CHUNK = 256 * 1024  # 256KB chunks for efficient reading
-        p3_hits = 0
-        p3_best_score = 0
-        p3_best_base = None
-        p3_best_offset = None
+        p3_candidates = []  # (score, phys_base, info_dict)
 
         try:
             for chunk_start in range(lc_scan_start, lc_scan_end, SCAN_CHUNK):
@@ -766,36 +761,75 @@ class HaloCaster:
                     if not all(32 <= ord(c) < 127 for c in vn):
                         continue  # Non-ASCII garbage
 
-                    score = len(vn) * 2 + 4 + (3 if gt_val > 0 else 0)
+                    score = min(len(vn), 16) * 2  # cap length bonus
+                    if lc_val > 0:
+                        score += 4
+                    if gt_val > 0:
+                        score += 3
+                    # Bonus: real variant names almost always have spaces
+                    if ' ' in vn:
+                        score += 10
+                    # Bonus: real names have lowercase letters (proper casing)
+                    if any('a' <= c <= 'z' for c in vn):
+                        score += 6
                     phys_base = lc_phys - LC_OFFSET
-                    p3_hits += 1
 
-                    print(f"[HaloCaster] P3 hit: base=0x{phys_base:X} "
-                          f"lc={lc_val} gt={gt_val} variant='{vn}' "
-                          f"score={score}")
-                    diag[f'p3_hit_0x{phys_base:X}'] = {
+                    info = {
                         'life_cycle': lc_val, 'game_type': gt_val,
                         'variant': vn, 'score': score,
                         'lc_phys': f'0x{lc_phys:X}', 'vi_phys': f'0x{vi_phys:X}'
                     }
+                    p3_candidates.append((score, phys_base, info))
 
-                    if score > p3_best_score:
-                        p3_best_score = score
-                        p3_best_base = ram_hva + phys_base
-                        p3_best_offset = phys_base
+                    print(f"[HaloCaster] P3 hit: base=0x{phys_base:X} "
+                          f"lc={lc_val} gt={gt_val} variant='{vn}' "
+                          f"score={score}")
+                    diag[f'p3_hit_0x{phys_base:X}'] = info
+
         except Exception as e:
             diag['xbe_phase3_error'] = str(e)
 
-        diag['xbe_phase3'] = f'{p3_hits} hits'
-        print(f"[HaloCaster] Phase 3: {p3_hits} hits, best={p3_best_score}")
+        diag['xbe_phase3'] = f'{len(p3_candidates)} hits'
+        print(f"[HaloCaster] Phase 3: {len(p3_candidates)} hits")
 
-        if p3_best_base is not None and p3_best_score > 0:
-            diag['xbe_scan'] = (f'Phase 3 found base at 0x{p3_best_offset:X} '
-                                f'(score={p3_best_score})')
-            diag['xbe_base_delta'] = (f'0x{p3_best_offset - 0x5C000:+X}'
-                                      if p3_best_offset != 0x5C000
-                                      else '0 (unchanged)')
-            return p3_best_base
+        # Sort candidates by score (descending) and verify each
+        p3_candidates.sort(key=lambda x: x[0], reverse=True)
+
+        for score, phys_base, info in p3_candidates[:10]:
+            host_base = ram_hva + phys_base
+            try:
+                # Re-read at the candidate base to verify (game state may
+                # have changed since the scan)
+                lc_raw = self.mem.read(host_base + Offsets.LIFE_CYCLE, 4)
+                lc_val = struct.unpack('<i', lc_raw)[0]
+                if lc_val not in self._VALID_LIFE_CYCLES:
+                    print(f"[HaloCaster] P3 verify 0x{phys_base:X}: "
+                          f"lc={lc_val} invalid, skipping")
+                    continue
+
+                vi_raw = self.mem.read(host_base + Offsets.VARIANT_INFO, 0x44)
+                gt_val = vi_raw[0x40] if len(vi_raw) > 0x40 else -1
+                vn = vi_raw[:32].decode(
+                    'utf-16-le', errors='replace').split('\x00')[0]
+                if gt_val not in self._VALID_GAME_TYPES:
+                    print(f"[HaloCaster] P3 verify 0x{phys_base:X}: "
+                          f"gt={gt_val} invalid, skipping")
+                    continue
+
+                print(f"[HaloCaster] P3 verified 0x{phys_base:X}: "
+                      f"lc={lc_val} gt={gt_val} variant='{vn}' "
+                      f"score={score}")
+
+                diag['xbe_scan'] = (
+                    f'Phase 3 found base at 0x{phys_base:X} '
+                    f'(score={score})')
+                diag['xbe_base_delta'] = (
+                    f'0x{phys_base - 0x5C000:+X}'
+                    if phys_base != 0x5C000 else '0 (unchanged)')
+                return host_base
+
+            except Exception:
+                continue
 
         diag['xbe_scan'] = 'no valid game data found in RAM'
         return None
@@ -975,6 +1009,118 @@ class HaloCaster:
         diag['page_table'] = 'no valid mapping found'
         print("[HaloCaster] Phase 4: no valid VA→PA mapping found")
         return None
+
+    def _scan_for_lobby_players(self, ram_hva: int, diag: dict) -> bool:
+        """Phase 5: Scan physical RAM for the lobby player table.
+
+        After ISO reload, game structures may be scattered across
+        non-contiguous physical pages.  This method scans all 64MB for
+        the lobby player table by looking for consecutive UTF-16LE
+        gamertags at LOBBY_PLAYER_STRIDE intervals.
+
+        Returns True if a valid lobby player address was found and applied.
+        """
+        print("[HaloCaster] Phase 5: scanning for lobby player table "
+              "in physical RAM...")
+        TOTAL_RAM = 64 * 1024 * 1024
+        STRIDE = LOBBY_PLAYER_STRIDE  # 0x10C
+        CHUNK = 512 * 1024  # 512KB chunks
+        best = None  # (valid_count, phys_addr)
+
+        try:
+            for chunk_start in range(0, TOTAL_RAM - STRIDE * 4, CHUNK):
+                chunk_len = min(CHUNK + STRIDE * 4, TOTAL_RAM - chunk_start)
+                chunk = self.mem.read(ram_hva + chunk_start, chunk_len)
+
+                # Scan at 4-byte alignment for UTF-16LE gamertag pattern
+                for i in range(0, chunk_len - STRIDE * 3, 4):
+                    # Quick check: first slot must be UTF-16LE ASCII
+                    if not (chunk[i + 1] == 0 and chunk[i + 3] == 0
+                            and chunk[i + 5] == 0
+                            and 32 <= chunk[i] < 127
+                            and 32 <= chunk[i + 2] < 127
+                            and 32 <= chunk[i + 4] < 127):
+                        continue
+
+                    # Check consecutive slots at STRIDE intervals
+                    valid_count = 0
+                    for slot in range(4):
+                        off = i + slot * STRIDE
+                        if off + 6 >= chunk_len:
+                            break
+                        if (chunk[off + 1] == 0 and chunk[off + 3] == 0
+                                and chunk[off + 5] == 0
+                                and 32 <= chunk[off] < 127
+                                and 32 <= chunk[off + 2] < 127
+                                and 32 <= chunk[off + 4] < 127):
+                            valid_count += 1
+                        elif (chunk[off] == 0 and chunk[off + 1] == 0
+                              and chunk[off + 2] == 0 and chunk[off + 3] == 0):
+                            # Empty slot (null name) — still valid structure
+                            valid_count += 1
+
+                    if valid_count >= 3:
+                        phys = chunk_start + i
+                        if best is None or valid_count > best[0]:
+                            best = (valid_count, phys)
+        except Exception as e:
+            diag['lobby_scan_error'] = str(e)
+            print(f"[HaloCaster] Phase 5 error: {e}")
+
+        if best is None:
+            diag['lobby_scan'] = 'no lobby table found'
+            print("[HaloCaster] Phase 5: no lobby player table found")
+            return False
+
+        valid_count, phys_addr = best
+        # The scan found the first slot — lobby_players base is one slot
+        # earlier (slot 0 is typically reserved/empty, gamertags start at
+        # slot 1).  But we found the first VALID name, which could be any
+        # slot.  To find the TRUE base, work backwards: check if there's a
+        # valid or empty entry at (phys_addr - STRIDE).
+        # Actually, we scanned from the start of the first valid entry.
+        # The lobby table base is at slot 0.  The found address might be
+        # slot 1 or later.  Walk backwards to find slot 0.
+        table_start = phys_addr
+        for back in range(1, MAX_PLAYERS):
+            prev = phys_addr - back * STRIDE
+            if prev < 0:
+                break
+            try:
+                b = self.mem.read(ram_hva + prev, 6)
+                # Check if this looks like a name or empty slot
+                is_name = (b[1] == 0 and b[3] == 0 and b[5] == 0
+                           and 32 <= b[0] < 127)
+                is_empty = (b[0] == 0 and b[1] == 0 and b[2] == 0
+                            and b[3] == 0)
+                if is_name or is_empty:
+                    table_start = prev
+                else:
+                    break
+            except Exception:
+                break
+
+        self._addr_lobby_players = ram_hva + table_start
+
+        # Dump found lobby players for diagnostics
+        diag['lobby_scan'] = (
+            f'found at phys 0x{table_start:X} '
+            f'({valid_count} valid slots)')
+        print(f"[HaloCaster] Phase 5: lobby table at phys 0x{table_start:X} "
+              f"({valid_count} valid consecutive slots)")
+
+        for pi in range(1, 4):
+            try:
+                lp_addr = self._addr_lobby_players + pi * STRIDE
+                lp_raw = self.mem.read(lp_addr, 32)
+                lp_name = lp_raw.decode(
+                    'utf-16-le', errors='replace').split('\x00')[0]
+                print(f"[HaloCaster]   lobby[{pi}]: '{lp_name}'")
+                diag[f'scan_lobby_{pi}'] = lp_name or '(empty)'
+            except Exception:
+                pass
+
+        return True
 
     # Dedi mode methods
     def set_dedi_mode(self, enabled: bool):
