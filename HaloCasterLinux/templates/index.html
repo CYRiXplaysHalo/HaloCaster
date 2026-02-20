@@ -639,17 +639,55 @@
         }
 
         async function rehook() {
-            debugLog('Re-hooking (re-resolving addresses)...', 'info');
+            debugLog('Re-hooking (full QMP reconnect + verify)...', 'info');
             try {
                 const resp = await fetch('/api/rehook', { method: 'POST' });
                 const data = await resp.json();
+                const d = data.diagnostics || {};
+
+                // Show translation chain
+                if (d.translate_base) {
+                    debugLog(`GVA ${d.translate_base.gva} → GPA ${d.translate_base.gpa} → HVA ${d.translate_base.hva}`, 'info');
+                }
+                if (d.base_changed !== undefined) {
+                    debugLog(`Base: ${d.old_host_base} → ${d.new_host_base} (${d.base_changed ? 'CHANGED!' : 'same'})`, d.base_changed ? 'warning' : 'info');
+                }
+
+                // Contiguity check
+                if (d.contiguity && typeof d.contiguity === 'object') {
+                    debugLog(`Contiguity: ${d.contiguity.ok ? 'OK' : 'FAILED (diff=' + d.contiguity.actual + ')'}`, d.contiguity.ok ? 'success' : 'error');
+                }
+
+                // Address verification (direct translate vs offset math)
+                if (d.addr_verify && typeof d.addr_verify === 'object') {
+                    if (d.addr_verify.match) {
+                        debugLog('Addr verify: offset matches direct translate', 'success');
+                    } else {
+                        debugLog(`Addr MISMATCH: offset=${d.addr_verify.via_offset} direct=${d.addr_verify.via_direct}`, 'error');
+                    }
+                }
+                if (d.corrected_base) {
+                    debugLog(`Auto-corrected base: ${d.corrected_base}`, 'warning');
+                }
+
+                // Sanity reads
+                if (d.life_cycle_value !== undefined) {
+                    debugLog(`Life cycle: ${d.life_cycle_value} raw=[${d.life_cycle_raw}] ${d.life_cycle_valid ? '✓' : '✗ INVALID'}`, d.life_cycle_valid ? 'success' : 'error');
+                }
+                if (d.game_type_value !== undefined) {
+                    debugLog(`Game type: ${d.game_type_value} ${d.game_type_valid ? '✓' : '✗ INVALID'}`, d.game_type_valid ? 'success' : 'error');
+                }
+                if (d.variant_name) {
+                    debugLog(`Variant: "${d.variant_name}"`, 'info');
+                }
+
                 if (data.success) {
-                    debugLog(`Re-hooked! Base: 0x${data.host_base.toString(16).toUpperCase()}`, 'success');
+                    debugLog('Re-hook complete!', 'success');
                 } else {
-                    debugLog('Re-hook failed: ' + (data.error || 'Unknown'), 'error');
+                    debugLog('Re-hook failed: ' + (data.error || d.error || 'unknown'), 'error');
                 }
             } catch (e) {
-                debugLog('Re-hook error: ' + e.message, 'error');
+                debugLog('Re-hook request failed: ' + e.message, 'error');
             }
         }
 

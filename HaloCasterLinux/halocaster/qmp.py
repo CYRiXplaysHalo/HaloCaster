@@ -60,22 +60,37 @@ class QMPClient:
         return self._read_response()
 
     def _read_response(self) -> Dict[str, Any]:
-        """Read JSON response from socket"""
+        """Read JSON response from socket, skipping QMP event messages.
+        Keeps reading until a non-event response arrives (handles event bursts
+        that can occur after ISO reload or snapshot load)."""
         data = b''
-        while b'\n' not in data:
-            chunk = self.sock.recv(4096)
-            if not chunk:
-                raise QMPError("Connection closed")
-            data += chunk
+        while True:
+            # Read until we have at least one complete line
+            while b'\n' not in data:
+                chunk = self.sock.recv(4096)
+                if not chunk:
+                    raise QMPError("Connection closed")
+                data += chunk
 
-        # May receive multiple JSON objects, get the relevant one
-        for line in data.decode().strip().split('\n'):
-            if line:
-                resp = json.loads(line)
-                # Skip event messages
-                if 'event' not in resp:
-                    return resp
-        return {}
+            # Split into complete lines + remainder
+            parts = data.split(b'\n')
+            remainder = parts[-1]  # Possibly incomplete line
+            complete_lines = parts[:-1]
+
+            for line_bytes in complete_lines:
+                line = line_bytes.decode().strip()
+                if not line:
+                    continue
+                try:
+                    resp = json.loads(line)
+                    if 'event' not in resp:
+                        return resp
+                    # Event message — skip it
+                except json.JSONDecodeError:
+                    continue
+
+            # All complete lines were events; keep reading for actual response
+            data = remainder
 
     def human_command(self, cmd: str) -> str:
         """Execute human monitor command"""
@@ -116,6 +131,20 @@ class QMPClient:
         gpa = self.gva2gpa(xbox_vaddr)
         hva = self.gpa2hva(gpa)
         return hva
+
+    def translate_verbose(self, xbox_vaddr: int) -> dict:
+        """Full translation with intermediate values for diagnostics"""
+        gpa = self.gva2gpa(xbox_vaddr)
+        hva = self.gpa2hva(gpa)
+        print(f"[QMP] translate(0x{xbox_vaddr:X}): GPA=0x{gpa:X} → HVA=0x{hva:X}")
+        return {'gva': f'0x{xbox_vaddr:X}', 'gpa': f'0x{gpa:X}', 'hva': f'0x{hva:X}',
+                'gpa_int': gpa, 'hva_int': hva}
+
+    def reconnect(self) -> bool:
+        """Close and reopen QMP connection (fresh socket, fresh negotiation)"""
+        print("[QMP] Reconnecting (fresh socket)...")
+        self.close()
+        return self.connect()
 
     def drain_events(self):
         """Read and discard any queued QMP events to prevent socket backlog"""

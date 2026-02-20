@@ -274,25 +274,30 @@ class HaloCasterWeb:
 
         @self.app.route('/api/rehook', methods=['POST'])
         def api_rehook():
-            """Re-resolve addresses and reset state (e.g. after ISO reload)"""
-            if not self.hc.connected:
-                return jsonify({'success': False, 'error': 'Not connected'})
+            """Full reconnect with diagnostics (new QMP socket, address verification).
+            Use after ISO reload when data reads are garbage."""
             try:
                 self.hc.pause_polling()
-                time.sleep(0.2)
-                self.hc.re_resolve_addresses()
-                self.hc._player_tracker.clear()
-                self.hc._game_start_time = None
-                self.hc._last_life_cycle = 0
-                self.hc._garbage_count = 0
-                if self.hc.qmp:
-                    self.hc.qmp.drain_events()
+                time.sleep(0.3)
+                diag = self.hc.full_reconnect()
+                self.hc._connected = True  # Mark connected after successful reconnect
                 self.hc.resume_polling()
-                self.socketio.emit('debug', {
-                    'message': f'Re-hooked! Base: 0x{self.hc.host_base:X}',
-                    'type': 'success'
-                })
-                return jsonify({'success': True, 'host_base': self.hc.host_base})
+
+                # Send diagnostic summary to debug console
+                if 'error' in diag:
+                    self.socketio.emit('debug', {
+                        'message': f'Re-hook FAILED: {diag["error"]}',
+                        'type': 'error'
+                    })
+                else:
+                    self.socketio.emit('debug', {
+                        'message': f'Re-hooked! Base: 0x{self.hc.host_base:X}',
+                        'type': 'success'
+                    })
+
+                success = 'error' not in diag
+                return jsonify({'success': success, 'host_base': self.hc.host_base,
+                                'diagnostics': diag})
             except Exception as e:
                 self.hc.resume_polling()
                 return jsonify({'success': False, 'error': str(e)})

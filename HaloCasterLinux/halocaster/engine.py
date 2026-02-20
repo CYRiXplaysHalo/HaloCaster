@@ -3,6 +3,7 @@ HaloCaster Engine
 Core stat reading and polling logic
 """
 
+import struct
 import time
 import threading
 from datetime import datetime
@@ -194,6 +195,140 @@ class HaloCaster:
             print(f"[HaloCaster] Addresses re-resolved (base: 0x{self.host_base:X})")
         except Exception as e:
             print(f"[WARNING] Address re-resolution failed: {e}")
+
+    def full_reconnect(self) -> dict:
+        """Full reconnect: new QMP socket, new PID, re-resolve with cross-checks.
+        Returns diagnostic dict showing the entire translation chain and sanity reads.
+        Use after ISO reload when re_resolve_addresses alone doesn't fix garbage data."""
+        diag = {}
+
+        # 1. Re-find xemu PID (may have changed if xemu was restarted)
+        pid = find_xemu_pid()
+        if not pid:
+            diag['error'] = 'xemu process not found'
+            return diag
+        diag['pid'] = pid
+
+        old_pid = self.mem.pid if self.mem else None
+        if old_pid and old_pid != pid:
+            diag['pid_changed'] = f'{old_pid} → {pid}'
+
+        # 2. Re-init memory reader
+        try:
+            self.mem = MemoryReader(pid)
+        except Exception as e:
+            diag['error'] = f'Memory reader init failed: {e}'
+            return diag
+
+        # 3. Full QMP reconnect (close socket, open new one, re-negotiate)
+        try:
+            if self.qmp:
+                self.qmp.reconnect()
+            else:
+                self.qmp = QMPClient('localhost', self.qmp_port)
+                self.qmp.connect()
+            diag['qmp'] = 'reconnected'
+        except Exception as e:
+            diag['error'] = f'QMP reconnect failed: {e}'
+            return diag
+
+        # 4. Drain any pending events (reset/resume events from ISO reload)
+        self.qmp.drain_events()
+
+        # 5. Verbose translate of base address
+        old_base = self.host_base
+        try:
+            trans = self.qmp.translate_verbose(0x80000000)
+            diag['translate_base'] = trans
+            new_base = trans['hva_int'] + 0x5C000
+            diag['old_host_base'] = f'0x{old_base:X}'
+            diag['new_host_base'] = f'0x{new_base:X}'
+            diag['base_changed'] = old_base != new_base
+        except Exception as e:
+            diag['error'] = f'Base translation failed: {e}'
+            return diag
+
+        # 6. Verify memory contiguity (translate a second address 1MB away)
+        try:
+            trans2 = self.qmp.translate_verbose(0x80100000)
+            expected_diff = 0x100000
+            actual_diff = trans2['hva_int'] - trans['hva_int']
+            diag['contiguity'] = {
+                'expected': f'0x{expected_diff:X}',
+                'actual': f'0x{actual_diff:X}',
+                'ok': actual_diff == expected_diff
+            }
+            if actual_diff != expected_diff:
+                diag['warning'] = 'Guest RAM NOT contiguous in host!'
+        except Exception as e:
+            diag['contiguity'] = f'check failed: {e}'
+
+        # 7. Direct-translate the life_cycle Xbox virtual address and compare
+        #    Xbox VA of life_cycle = 0x80000000 + 0x5C000 + LIFE_CYCLE offset
+        lc_xbox_va = 0x80000000 + 0x5C000 + Offsets.LIFE_CYCLE
+        try:
+            trans_lc = self.qmp.translate_verbose(lc_xbox_va)
+            offset_hva = new_base + Offsets.LIFE_CYCLE
+            direct_hva = trans_lc['hva_int']
+            diag['addr_verify'] = {
+                'xbox_va': f'0x{lc_xbox_va:X}',
+                'via_offset': f'0x{offset_hva:X}',
+                'via_direct': f'0x{direct_hva:X}',
+                'match': offset_hva == direct_hva
+            }
+            if offset_hva != direct_hva:
+                # Direct translate disagrees — trust the direct result
+                corrected_base = direct_hva - Offsets.LIFE_CYCLE
+                diag['corrected_base'] = f'0x{corrected_base:X}'
+                diag['warning'] = (
+                    f'Offset math gives 0x{offset_hva:X} but direct translate gives '
+                    f'0x{direct_hva:X} — using corrected base 0x{corrected_base:X}'
+                )
+                new_base = corrected_base
+        except Exception as e:
+            diag['addr_verify'] = f'failed: {e}'
+
+        # 8. Apply the resolved base and update all derived addresses
+        self.host_base = new_base
+        self._addr_game_stats = self.host_base + Offsets.GAME_STATS
+        self._addr_medal_stats = self.host_base + Offsets.MEDAL_STATS
+        self._addr_weapon_stats = self.host_base + Offsets.WEAPON_STATS
+        self._addr_life_cycle = self.host_base + Offsets.LIFE_CYCLE
+        self._addr_variant_info = self.host_base + Offsets.VARIANT_INFO
+        self._addr_session_players = self.host_base + Offsets.SESSION_PLAYERS
+        self._addr_results_extra = self.host_base + Offsets.GAME_RESULTS_EXTRA
+        self._addr_profile_enabled = self.host_base + Offsets.PROFILE_ENABLED
+        self._addr_game_state_players = self.host_base + Offsets.GAME_STATE_PLAYERS
+        self._addr_lobby_players = self.host_base + Offsets.LOBBY_PLAYERS
+
+        # 9. Diagnostic reads — show raw data at key offsets
+        try:
+            lc_raw = self.mem.read(self._addr_life_cycle, 4)
+            lc_val = struct.unpack('<i', lc_raw)[0]
+            diag['life_cycle_raw'] = ' '.join(f'{b:02X}' for b in lc_raw)
+            diag['life_cycle_value'] = lc_val
+            diag['life_cycle_valid'] = lc_val in self._VALID_LIFE_CYCLES
+        except Exception as e:
+            diag['life_cycle_read'] = f'FAILED: {e}'
+
+        try:
+            vi_raw = self.mem.read(self._addr_variant_info, 0x44)
+            variant_name = vi_raw[:32].decode('utf-16-le', errors='replace').split('\x00')[0]
+            game_type = vi_raw[0x40] if len(vi_raw) > 0x40 else -1
+            diag['variant_name'] = variant_name or '(empty)'
+            diag['game_type_value'] = game_type
+            diag['game_type_valid'] = game_type in self._VALID_GAME_TYPES
+        except Exception as e:
+            diag['variant_read'] = f'FAILED: {e}'
+
+        # 10. Reset engine state for fresh start
+        self._player_tracker.clear()
+        self._game_start_time = None
+        self._last_life_cycle = 0
+        self._garbage_count = 0
+
+        print(f"[HaloCaster] Full reconnect complete (base: 0x{self.host_base:X})")
+        return diag
 
     # Dedi mode methods
     def set_dedi_mode(self, enabled: bool):
