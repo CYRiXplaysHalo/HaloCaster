@@ -60,6 +60,7 @@ class HaloCaster:
         self._warmup_mode: bool = False  # Warmup: local spawns until 3+ players
         self._auto_export: bool = True  # Auto export on post-game
         self._paused = False  # Pause polling (e.g. during snapshot load)
+        self._garbage_count: int = 0  # Consecutive garbage reads (stale addresses)
 
         # Player tracking - preserves stats for quit players
         self._player_tracker = PlayerTracker()
@@ -414,6 +415,38 @@ class HaloCaster:
                 players.append(stats)
         return players
 
+    # Valid life cycle and game type values for detecting garbage reads
+    _VALID_LIFE_CYCLES = {0, 1, 2, 3, 4, 5, 6, 7}
+    _VALID_GAME_TYPES = {0, 1, 2, 3, 4, 7, 8, 9, 11}
+    _GARBAGE_THRESHOLD = 5  # Re-resolve after this many consecutive garbage reads
+
+    def _is_garbage_state(self, life_cycle: int, game_type: int) -> bool:
+        """Detect if we're reading stale/garbage data from invalid addresses"""
+        if life_cycle not in self._VALID_LIFE_CYCLES:
+            return True
+        # Only check game_type when we expect valid data (in lobby or later)
+        if life_cycle >= LifeCycle.IN_LOBBY and game_type not in self._VALID_GAME_TYPES:
+            return True
+        return False
+
+    def _handle_garbage_detected(self):
+        """Handle stale address detection — re-resolve and reset state"""
+        self._garbage_count += 1
+        if self._garbage_count >= self._GARBAGE_THRESHOLD:
+            print(f"[HaloCaster] Garbage data detected ({self._garbage_count}x) — re-resolving addresses (ISO reload?)")
+            self._garbage_count = 0
+            try:
+                self.re_resolve_addresses()
+                # Reset state for fresh game
+                self._player_tracker.clear()
+                self._game_start_time = None
+                self._last_life_cycle = 0
+                if self.qmp:
+                    self.qmp.drain_events()
+                print("[HaloCaster] Re-resolve complete, state reset")
+            except Exception as e:
+                print(f"[WARNING] Re-resolve failed: {e}")
+
     def get_game_state(self) -> GameState:
         """Get complete game state snapshot"""
         state = GameState()
@@ -421,6 +454,13 @@ class HaloCaster:
 
         try:
             state.life_cycle = self.get_life_cycle()
+
+            # Detect garbage reads from stale addresses (e.g. after ISO reload)
+            if state.life_cycle not in self._VALID_LIFE_CYCLES:
+                self._handle_garbage_detected()
+                # Return empty state while addresses are stale
+                self._current_state = state
+                return state
 
             # Handle life cycle transitions
             prev_life_cycle = self._last_life_cycle
@@ -442,6 +482,15 @@ class HaloCaster:
             # Only skip the get_all_players() path (session_players + weapons + identity).
 
             state.variant = self.get_variant_info()
+
+            # Check game_type for garbage after variant read
+            if self._is_garbage_state(state.life_cycle, state.variant.game_type):
+                self._handle_garbage_detected()
+                self._current_state = state
+                return state
+
+            # Good read — reset garbage counter
+            self._garbage_count = 0
 
             if state.life_cycle in (LifeCycle.IN_LOBBY, LifeCycle.PRE_GAME,
                                      LifeCycle.IN_GAME, LifeCycle.POST_GAME):
