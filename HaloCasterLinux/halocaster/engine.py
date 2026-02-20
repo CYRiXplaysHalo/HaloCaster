@@ -172,9 +172,7 @@ class HaloCaster:
             print("[HaloCaster] Dedi mode disabled — no memory writes")
 
     def _apply_dedi_mode(self, log: bool = False):
-        """Write profile_enabled=False to memory. Only called when dedi mode is ON."""
-        if not self._dedi_mode:
-            return
+        """Write profile_enabled=False to memory. Caller must check _dedi_mode first."""
         try:
             self.mem.write_bool(self._addr_profile_enabled, False)
             if log:
@@ -428,8 +426,8 @@ class HaloCaster:
                     # In lobby/pre-game, read from lobby_players structure
                     state.players = self.get_lobby_players()
 
-            # Apply dedi mode only in lobby — writing during gameplay interferes with spawns
-            if state.life_cycle in (LifeCycle.IN_LOBBY, LifeCycle.PRE_GAME):
+            # Apply dedi mode only in lobby and only when dedi mode is on
+            if self._dedi_mode and state.life_cycle in (LifeCycle.IN_LOBBY, LifeCycle.PRE_GAME):
                 self._apply_dedi_mode()
 
             # Stop movement logging when game ends
