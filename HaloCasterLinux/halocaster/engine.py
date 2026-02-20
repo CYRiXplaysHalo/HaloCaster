@@ -528,20 +528,24 @@ class HaloCaster:
                 diag['xbe_scan'] = f'VA resolution via common base 0x{common_va:X}'
                 return result
 
-        # ── Phase 2: brute-force page-aligned scan ──────────────────────
-        # Only if VA resolution failed entirely (QMP can't translate user VAs).
-        # Require STRONG evidence: life_cycle > 0 AND game_type > 0 AND
-        # printable variant name of 3+ chars.
-        print("[HaloCaster] VA resolution failed — brute-force scanning...")
+        # ── Phase 2: targeted variant_info scan ────────────────────────
+        # Scan for the variant_info structure by looking for valid UTF-16LE
+        # text at the expected page-offset.  UTF-16LE printable ASCII
+        # (alternating char + 0x00 bytes) is astronomically unlikely in
+        # random data, making this an excellent primary discriminator.
+        #
+        # For a page-aligned base, variant_info lands at a fixed offset
+        # within its page: VARIANT_INFO % 0x1000 = 0x0EC.  We only need
+        # to read that position in each candidate page.
+        print("[HaloCaster] VA resolution failed — targeted variant scan...")
         diag['xbe_phase2'] = 'scanning...'
 
-        # Max valid base: 64MB minus largest offset
         max_base = TOTAL_RAM - max(
             Offsets.LIFE_CYCLE + 4,
             Offsets.VARIANT_INFO + 0x44,
-            Offsets.TAGS + 4,
         )
         PAGE = 0x1000  # 4KB pages
+        LC_TO_VI = Offsets.LIFE_CYCLE - Offsets.VARIANT_INFO  # relative offset
         best_score = 0
         best_base = None
         best_offset = None
@@ -551,28 +555,42 @@ class HaloCaster:
             candidates_tried += 1
             candidate_base = ram_hva + phys_offset
             try:
-                lc_raw = self.mem.read(candidate_base + Offsets.LIFE_CYCLE, 4)
-                lc_val = struct.unpack('<i', lc_raw)[0]
-
-                # Quick reject: life_cycle must be > 0 and in valid range
-                if lc_val <= 0 or lc_val not in self._VALID_LIFE_CYCLES:
-                    continue
-
+                # Read variant_info first (strongest signal)
                 vi_raw = self.mem.read(candidate_base + Offsets.VARIANT_INFO, 0x44)
                 gt_val = vi_raw[0x40] if len(vi_raw) > 0x40 else -1
+
+                # Quick reject: check the UTF-16LE pattern.
+                # Valid UTF-16LE ASCII has 0x00 as every other byte.
+                # Check first 6 bytes (3 chars minimum).
+                if vi_raw[1] != 0 or vi_raw[3] != 0 or vi_raw[5] != 0:
+                    continue
+                # The non-null bytes must be printable ASCII
+                if not (32 <= vi_raw[0] < 127 and 32 <= vi_raw[2] < 127
+                        and 32 <= vi_raw[4] < 127):
+                    continue
+
+                # Decode full name
+                vn = vi_raw[:32].decode('utf-16-le', errors='replace').split('\x00')[0]
+                if not all(32 <= ord(c) < 127 for c in vn):
+                    continue
+
+                # Valid game_type?
                 if gt_val not in self._VALID_GAME_TYPES:
                     continue
 
-                vn = vi_raw[:32].decode('utf-16-le', errors='replace').split('\x00')[0]
-
-                # Require ALL: lc > 0, gt > 0, variant 3+ printable chars
-                if gt_val <= 0:
-                    continue
-                if len(vn) < 3 or not all(32 <= ord(c) < 127 for c in vn):
+                # Cross-verify life_cycle at expected relative offset
+                lc_raw = self.mem.read(candidate_base + Offsets.LIFE_CYCLE, 4)
+                lc_val = struct.unpack('<i', lc_raw)[0]
+                if lc_val not in self._VALID_LIFE_CYCLES:
                     continue
 
-                # Strong candidate — score it
-                score = 4 + 3 + len(vn)  # bonus for longer variant name
+                # Score: variant name quality + non-zero bonuses
+                score = len(vn) * 2  # longer name = more confident
+                if lc_val > 0:
+                    score += 4
+                if gt_val > 0:
+                    score += 3
+
                 print(f"[HaloCaster] P2 hit @0x{phys_offset:X}: lc={lc_val} "
                       f"gt={gt_val} variant='{vn}' score={score}")
                 diag[f'p2_hit_0x{phys_offset:X}'] = {

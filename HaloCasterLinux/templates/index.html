@@ -687,10 +687,31 @@
 
                 // XBE scan results (triggered when data is invalid)
                 if (d.xbe_scan) {
-                    debugLog(`XBE scan: ${d.xbe_scan}`, d.xbe_scan.includes('found valid') ? 'success' : 'info');
+                    const good = d.xbe_scan.includes('found') || d.xbe_scan.includes('VA resolution');
+                    debugLog(`XBE scan: ${d.xbe_scan}`, good ? 'success' : 'info');
                 }
                 if (d.xbe_scan_hits) {
                     debugLog(`XBE headers at: ${d.xbe_scan_hits.join(', ')}`, 'info');
+                }
+                // Show XBE header details (base_va, image_size)
+                for (const [k, v] of Object.entries(d)) {
+                    if (k.startsWith('xbe_header_') && typeof v === 'object') {
+                        debugLog(`  ${k}: base_va=${v.base_va} size=${v.image_size_mb || v.image_size}`, 'info');
+                    }
+                    if (k.startsWith('va_resolve_') && typeof v === 'object') {
+                        const parts = [`base_va=${v.base_va}`];
+                        if (v.lc_gpa) parts.push(`lc_gpa=${v.lc_gpa}`);
+                        if (v.phys_base) parts.push(`phys=${v.phys_base}`);
+                        if (v.life_cycle !== undefined) parts.push(`lc=${v.life_cycle} gt=${v.game_type}`);
+                        if (v.variant) parts.push(`variant="${v.variant}"`);
+                        if (v.error) parts.push(`err: ${v.error}`);
+                        if (v.note) parts.push(v.note);
+                        const ok = v.valid === true;
+                        debugLog(`  ${k}: ${parts.join(', ')}`, ok ? 'success' : 'warning');
+                    }
+                }
+                if (d.xbe_phase2) {
+                    debugLog(`Phase 2: ${d.xbe_phase2}`, 'info');
                 }
                 if (d.xbe_base_delta) {
                     debugLog(`Base shift: ${d.xbe_base_delta}`, 'warning');
