@@ -130,9 +130,12 @@ class HaloCaster:
         self._connected = True
         print("[HaloCaster] Connected successfully!")
 
-        # Apply dedi mode on connect
+        # Hold profile_enabled=False for 10s after connect to prevent ghost
+        # profile during boot, then apply actual dedi_mode setting
+        self._suppress_profile_until = time.time() + 10
         try:
-            self._apply_dedi_mode(log=True)
+            self.mem.write_bool(self._addr_profile_enabled, False)
+            print(f"[HaloCaster] Dedi mode {'enabled' if self._dedi_mode else 'disabled'} (profile suppressed for 10s)")
         except Exception as e:
             print(f"[WARNING] Could not apply initial dedi mode: {e}")
 
@@ -171,8 +174,12 @@ class HaloCaster:
     def _apply_dedi_mode(self, log: bool = False):
         """Write dedi mode to memory"""
         try:
-            # Write inverted - True dedi mode = False profile_enabled
-            self.mem.write_bool(self._addr_profile_enabled, not self._dedi_mode)
+            # During suppression window, keep profile disabled to prevent ghost
+            if hasattr(self, '_suppress_profile_until') and time.time() < self._suppress_profile_until:
+                self.mem.write_bool(self._addr_profile_enabled, False)
+            else:
+                # Normal: True dedi mode = False profile_enabled
+                self.mem.write_bool(self._addr_profile_enabled, not self._dedi_mode)
             if log:
                 print(f"[HaloCaster] Dedi mode {'enabled' if self._dedi_mode else 'disabled'}")
         except Exception as e:
