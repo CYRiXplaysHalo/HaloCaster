@@ -377,6 +377,24 @@ class HaloCaster:
                 except:
                     pass
 
+                # Dump first 3 lobby player slots to diagnose garbled names
+                try:
+                    for pi in range(1, 4):  # slots 1-3
+                        lp_addr = self._addr_lobby_players + (pi * LOBBY_PLAYER_STRIDE)
+                        lp_raw = self.mem.read(lp_addr, min(LOBBY_PLAYER_STRIDE, 0x44))
+                        lp_name = lp_raw[:32].decode('utf-16-le', errors='replace').split('\x00')[0]
+                        lp_hex = ' '.join(f'{b:02x}' for b in lp_raw[:48])
+                        diag[f'lobby_player_{pi}'] = {
+                            'name': lp_name or '(empty)',
+                            'hex_48': lp_hex,
+                            'addr': f'0x{lp_addr:X}'
+                        }
+                        print(f"[HaloCaster] Lobby player {pi}: "
+                              f"name='{lp_name or '(empty)'}' "
+                              f"hex={lp_hex[:60]}...")
+                except Exception as e:
+                    diag['lobby_player_dump_error'] = str(e)
+
         # 11. Reset engine state for fresh start
         self._player_tracker.clear()
         self._game_start_time = None
@@ -681,17 +699,16 @@ class HaloCaster:
                     if gt_val not in self._VALID_GAME_TYPES:
                         continue
 
-                    # Check UTF-16LE pattern (alternating char + 0x00)
+                    # Require a printable UTF-16LE variant name (≥2 chars)
+                    # Empty variant + gt=0 is too common — produces thousands
+                    # of false hits from unrelated small integers in RAM
                     vn = vi_raw[:32].decode('utf-16-le', errors='replace').split('\x00')[0]
-                    if not vn:
-                        # Empty variant but valid lc + gt — weak match
-                        score = 2
-                    elif len(vn) >= 2 and all(32 <= ord(c) < 127 for c in vn):
-                        # Good printable variant name
-                        score = len(vn) * 2 + 4 + (3 if gt_val > 0 else 0)
-                    else:
-                        continue  # Garbage variant name
+                    if not vn or len(vn) < 2:
+                        continue
+                    if not all(32 <= ord(c) < 127 for c in vn):
+                        continue  # Non-ASCII garbage
 
+                    score = len(vn) * 2 + 4 + (3 if gt_val > 0 else 0)
                     phys_base = lc_phys - LC_OFFSET
                     p3_hits += 1
 
@@ -700,7 +717,7 @@ class HaloCaster:
                           f"score={score}")
                     diag[f'p3_hit_0x{phys_base:X}'] = {
                         'life_cycle': lc_val, 'game_type': gt_val,
-                        'variant': vn or '(empty)', 'score': score,
+                        'variant': vn, 'score': score,
                         'lc_phys': f'0x{lc_phys:X}', 'vi_phys': f'0x{vi_phys:X}'
                     }
 

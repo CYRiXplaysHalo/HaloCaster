@@ -739,6 +739,13 @@
                 if (d.corrected_variant) {
                     debugLog(`Corrected variant: "${d.corrected_variant}"`, 'success');
                 }
+                // Lobby player diagnostic dumps
+                for (const [k, v] of Object.entries(d)) {
+                    if (k.startsWith('lobby_player_') && typeof v === 'object') {
+                        const hasName = v.name && v.name !== '(empty)';
+                        debugLog(`  ${k}: name="${v.name}" hex=[${v.hex_48}]`, hasName ? 'info' : 'warning');
+                    }
+                }
 
                 if (data.success) {
                     debugLog('Re-hook complete!', 'success');
