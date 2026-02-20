@@ -130,11 +130,12 @@ class HaloCaster:
         self._connected = True
         print("[HaloCaster] Connected successfully!")
 
-        # Always disable profile on connect to prevent ghost profile,
-        # then clear player 0 slot, then apply actual dedi mode setting
+        # Always suppress profile on connect to prevent ghost profile.
+        # The game checks profile_enabled during boot - block it now,
+        # then apply the real dedi_mode setting after profile selection passes.
         try:
             self.mem.write_bool(self._addr_profile_enabled, False)
-            self._clear_lobby_player_slot(0)
+            self._suppress_profile_until = time.time() + 10  # Hold False for 10s
             self._apply_dedi_mode(log=True)
         except Exception as e:
             print(f"[WARNING] Could not apply initial dedi mode: {e}")
@@ -172,10 +173,15 @@ class HaloCaster:
                 self._apply_dedi_mode(log=True)
 
     def _apply_dedi_mode(self, log: bool = False):
-        """Write dedi mode to memory - always disable profile on a dedicated server"""
+        """Write dedi mode to memory"""
         try:
-            # Always keep profile_enabled=False to prevent ghost profile
-            self.mem.write_bool(self._addr_profile_enabled, False)
+            # During suppression window after connect, always keep False
+            # to prevent ghost profile during game boot
+            if hasattr(self, '_suppress_profile_until') and time.time() < self._suppress_profile_until:
+                self.mem.write_bool(self._addr_profile_enabled, False)
+            else:
+                # Normal operation: write inverted - True dedi mode = False profile_enabled
+                self.mem.write_bool(self._addr_profile_enabled, not self._dedi_mode)
             if log:
                 print(f"[HaloCaster] Dedi mode {'enabled' if self._dedi_mode else 'disabled'}")
         except Exception as e:
