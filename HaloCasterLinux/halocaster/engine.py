@@ -1027,13 +1027,15 @@ class HaloCaster:
         CHUNK = 512 * 1024  # 512KB chunks
         best = None  # (valid_count, phys_addr)
 
+        NUM_CHECK_SLOTS = 8  # Check more slots for reliability
+
         try:
-            for chunk_start in range(0, TOTAL_RAM - STRIDE * 4, CHUNK):
-                chunk_len = min(CHUNK + STRIDE * 4, TOTAL_RAM - chunk_start)
+            for chunk_start in range(0, TOTAL_RAM - STRIDE * NUM_CHECK_SLOTS, CHUNK):
+                chunk_len = min(CHUNK + STRIDE * NUM_CHECK_SLOTS, TOTAL_RAM - chunk_start)
                 chunk = self.mem.read(ram_hva + chunk_start, chunk_len)
 
                 # Scan at 4-byte alignment for UTF-16LE gamertag pattern
-                for i in range(0, chunk_len - STRIDE * 3, 4):
+                for i in range(0, chunk_len - STRIDE * (NUM_CHECK_SLOTS - 1) - 6, 4):
                     # Quick check: first slot must be UTF-16LE ASCII
                     if not (chunk[i + 1] == 0 and chunk[i + 3] == 0
                             and chunk[i + 5] == 0
@@ -1043,8 +1045,9 @@ class HaloCaster:
                         continue
 
                     # Check consecutive slots at STRIDE intervals
-                    valid_count = 0
-                    for slot in range(4):
+                    name_count = 0  # Slots with actual names
+                    empty_count = 0  # Empty/null slots
+                    for slot in range(NUM_CHECK_SLOTS):
                         off = i + slot * STRIDE
                         if off + 6 >= chunk_len:
                             break
@@ -1053,16 +1056,20 @@ class HaloCaster:
                                 and 32 <= chunk[off] < 127
                                 and 32 <= chunk[off + 2] < 127
                                 and 32 <= chunk[off + 4] < 127):
-                            valid_count += 1
+                            name_count += 1
                         elif (chunk[off] == 0 and chunk[off + 1] == 0
                               and chunk[off + 2] == 0 and chunk[off + 3] == 0):
-                            # Empty slot (null name) — still valid structure
-                            valid_count += 1
+                            empty_count += 1
 
-                    if valid_count >= 3:
+                    # Require at least 2 actual names — empty slots alone
+                    # are too common in random memory
+                    total_valid = name_count + empty_count
+                    if name_count >= 2 and total_valid >= 3:
                         phys = chunk_start + i
-                        if best is None or valid_count > best[0]:
-                            best = (valid_count, phys)
+                        # Score by name count (more names = more confident)
+                        score = name_count * 3 + empty_count
+                        if best is None or score > best[0]:
+                            best = (score, phys)
         except Exception as e:
             diag['lobby_scan_error'] = str(e)
             print(f"[HaloCaster] Phase 5 error: {e}")
@@ -1073,28 +1080,31 @@ class HaloCaster:
             return False
 
         valid_count, phys_addr = best
-        # The scan found the first slot — lobby_players base is one slot
-        # earlier (slot 0 is typically reserved/empty, gamertags start at
-        # slot 1).  But we found the first VALID name, which could be any
-        # slot.  To find the TRUE base, work backwards: check if there's a
-        # valid or empty entry at (phys_addr - STRIDE).
-        # Actually, we scanned from the start of the first valid entry.
-        # The lobby table base is at slot 0.  The found address might be
-        # slot 1 or later.  Walk backwards to find slot 0.
+        # The scan found the first valid name, which could be any slot.
+        # Walk backwards to find slot 0, but be conservative: only walk
+        # back through slots that have actual names.  Don't walk through
+        # empty/zero slots — that would overshoot into unrelated memory.
+        # Exception: allow exactly ONE empty slot (slot 0 is typically
+        # the host account which may be empty in dedi mode).
         table_start = phys_addr
+        empty_seen = 0
         for back in range(1, MAX_PLAYERS):
             prev = phys_addr - back * STRIDE
             if prev < 0:
                 break
             try:
                 b = self.mem.read(ram_hva + prev, 6)
-                # Check if this looks like a name or empty slot
                 is_name = (b[1] == 0 and b[3] == 0 and b[5] == 0
                            and 32 <= b[0] < 127)
                 is_empty = (b[0] == 0 and b[1] == 0 and b[2] == 0
                             and b[3] == 0)
-                if is_name or is_empty:
+                if is_name:
                     table_start = prev
+                    empty_seen = 0  # Reset — names anchor us
+                elif is_empty and empty_seen == 0:
+                    # Allow one empty slot (slot 0 / dedi host)
+                    table_start = prev
+                    empty_seen += 1
                 else:
                     break
             except Exception:
@@ -1103,11 +1113,12 @@ class HaloCaster:
         self._addr_lobby_players = ram_hva + table_start
 
         # Dump found lobby players for diagnostics
+        score, _ = best
         diag['lobby_scan'] = (
             f'found at phys 0x{table_start:X} '
-            f'({valid_count} valid slots)')
+            f'(score={score})')
         print(f"[HaloCaster] Phase 5: lobby table at phys 0x{table_start:X} "
-              f"({valid_count} valid consecutive slots)")
+              f"(score={score})")
 
         for pi in range(1, 4):
             try:
