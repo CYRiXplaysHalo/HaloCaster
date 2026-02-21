@@ -314,8 +314,8 @@ def build_online_users_list():
             # ws_user_info copy which resets to 0 when the browser WS reconnects.
             conn_info = (ec.state.get("connection") or {}) if ec.state else {}
             raw_ping = conn_info.get("ping", 0)
-            if isinstance(raw_ping, int) and raw_ping > 0:
-                ping = min(raw_ping, 9999)
+            if isinstance(raw_ping, (int, float)) and raw_ping > 0:
+                ping = min(int(raw_ping), 9999)
         entry = {
             "discord_id": did,
             "username": info["username"],
@@ -335,8 +335,8 @@ def build_online_users_list():
         engine_ping = 0
         conn_info = (ec.state.get("connection") or {}) if ec.state else {}
         raw_ping = conn_info.get("ping", 0)
-        if isinstance(raw_ping, int) and raw_ping > 0:
-            engine_ping = min(raw_ping, 9999)
+        if isinstance(raw_ping, (int, float)) and raw_ping > 0:
+            engine_ping = min(int(raw_ping), 9999)
         entry = {
             "discord_id": did,
             "username": ec.username,
@@ -1193,10 +1193,10 @@ async def ws_engine(ws: WebSocket):
                 # Propagate tunnel ping from engine client to ws_user_info
                 # so build_online_users_list() includes the real game RTT.
                 engine_ping = (msg.get("connection") or {}).get("ping", 0)
-                if isinstance(engine_ping, int) and engine_ping > 0:
+                if isinstance(engine_ping, (int, float)) and engine_ping > 0:
                     for ws_conn, info in ws_user_info.items():
                         if info.get("discord_id") == ec.discord_id:
-                            info["ping"] = min(engine_ping, 9999)
+                            info["ping"] = min(int(engine_ping), 9999)
                             break
                 await broadcast_full_state()
 
