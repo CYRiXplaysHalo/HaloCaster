@@ -4,6 +4,7 @@ Uploads stats, identity, and theater files to remote server
 """
 
 import os
+import time
 import threading
 from typing import Optional, Callable
 
@@ -24,7 +25,11 @@ class SFTPUploader:
 
     def __init__(self, config: Optional[Config] = None):
         self.config = config or Config()
-        self._http_session = requests.Session()
+        # Single worker thread for rate-limited scoreboard pushes
+        # (prevents thread explosion from 10Hz polling)
+        self._push_lock = threading.Lock()
+        self._push_pending = None  # Latest (url, payload) — only newest is kept
+        self._push_thread = None
 
     def is_available(self) -> bool:
         """Check if SFTP is available"""
@@ -134,7 +139,7 @@ class SFTPUploader:
     def _send_webhook(self, url: str):
         """Send webhook notification after upload"""
         try:
-            response = self._http_session.post(url, json={}, timeout=10)
+            response = requests.post(url, json={}, timeout=10)
             if response.ok:
                 print(f"[SFTP] Webhook sent: {url}")
             else:
@@ -156,7 +161,7 @@ class SFTPUploader:
                     'host': overlay_host,
                     'port': str(overlay_port)
                 }
-                response = self._http_session.post(url, json=payload, timeout=10)
+                response = requests.post(url, json=payload, timeout=10)
                 if response.ok:
                     print(f"[SFTP] Registered with VPS: {overlay_host}:{overlay_port}")
                 else:
@@ -169,27 +174,51 @@ class SFTPUploader:
 
     def push_scoreboard(self, red_team: dict, blue_team: dict,
                         game_type: str, map_name: str):
-        """Push live scoreboard data to VPS"""
+        """Queue latest scoreboard for push. Uses a single worker thread
+        instead of spawning a new thread per call (prevents thread explosion
+        at 10Hz polling rate)."""
         vps_host = self.config.get('vps_host')
         vps_port = self.config.get('vps_port')
         overlay_host = self.config.get('overlay_host')
 
-        def _push():
-            try:
-                url = f"http://{vps_host}:{vps_port}/webhook/scoreboard"
-                payload = {
-                    'host': overlay_host,
-                    'red_team': red_team,
-                    'blue_team': blue_team,
-                    'game_type': game_type,
-                    'map_name': map_name
-                }
-                self._http_session.post(url, json=payload, timeout=5)
-            except Exception:
-                pass  # Silently ignore - don't spam errors
+        url = f"http://{vps_host}:{vps_port}/webhook/scoreboard"
+        payload = {
+            'host': overlay_host,
+            'red_team': red_team,
+            'blue_team': blue_team,
+            'game_type': game_type,
+            'map_name': map_name
+        }
 
-        thread = threading.Thread(target=_push, daemon=True)
-        thread.start()
+        with self._push_lock:
+            self._push_pending = (url, payload)
+            if self._push_thread is None or not self._push_thread.is_alive():
+                self._push_thread = threading.Thread(
+                    target=self._scoreboard_worker, daemon=True)
+                self._push_thread.start()
+
+    def _scoreboard_worker(self):
+        """Worker thread: sends latest scoreboard payload, rate-limited to ~1/sec.
+        Exits when no more pending work remains."""
+        session = requests.Session()
+        try:
+            while True:
+                with self._push_lock:
+                    work = self._push_pending
+                    self._push_pending = None
+                if work is None:
+                    return
+                url, payload = work
+                try:
+                    session.post(url, json=payload, timeout=5)
+                except Exception:
+                    pass
+                time.sleep(1)  # Rate limit: max 1 push per second
+                with self._push_lock:
+                    if self._push_pending is None:
+                        return  # No new work queued during sleep
+        finally:
+            session.close()
 
     def push_kill(self, killer: str, killer_team: str,
                   victim: str, victim_team: str, weapon: str):
@@ -209,7 +238,7 @@ class SFTPUploader:
                     'victim_team': victim_team,
                     'weapon': weapon
                 }
-                self._http_session.post(url, json=payload, timeout=5)
+                requests.post(url, json=payload, timeout=5)
             except Exception:
                 pass  # Silently ignore
 
