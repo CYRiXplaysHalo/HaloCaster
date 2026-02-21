@@ -51,7 +51,6 @@ class HaloCasterWeb:
 
         # Live scoreboard push to VPS
         self._live_push_enabled = True
-        self._last_push_time = 0  # Monotonic timestamp for rate limiting
 
         # Snapshot loading on hook - load from config
         self._snapshot_enabled = self.config.snapshot_enabled
@@ -582,12 +581,9 @@ class HaloCasterWeb:
         if self._recording and state.life_cycle == LifeCycle.IN_GAME:
             self._game_history.append(state)
 
-        # Push live scoreboard to VPS during game (rate-limited to avoid thread spam)
+        # Push live scoreboard to VPS during game
         if self._live_push_enabled and state.life_cycle == LifeCycle.IN_GAME:
-            now = time.monotonic()
-            if now - self._last_push_time >= 2.0:
-                self._last_push_time = now
-                self._push_live_scoreboard(state)
+            self._push_live_scoreboard(state)
 
         # Auto-export on transition to post-game
         if (self._auto_export and

@@ -145,8 +145,9 @@ class HaloCaster:
         return True
 
     def add_callback(self, callback: Callable[[GameState], None]):
-        """Add callback for state updates"""
-        self._callbacks.append(callback)
+        """Add callback for state updates (prevents duplicates)"""
+        if callback not in self._callbacks:
+            self._callbacks.append(callback)
 
     def remove_callback(self, callback: Callable[[GameState], None]):
         """Remove callback"""

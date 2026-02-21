@@ -174,9 +174,10 @@ class SFTPUploader:
 
     def push_scoreboard(self, red_team: dict, blue_team: dict,
                         game_type: str, map_name: str):
-        """Queue latest scoreboard for push. Uses a single worker thread
-        instead of spawning a new thread per call (prevents thread explosion
-        at 10Hz polling rate)."""
+        """Queue latest scoreboard for push. Uses a single persistent worker
+        thread instead of spawning a new thread per call (prevents thread
+        explosion at 10Hz polling rate). Full 10Hz — worker sends every
+        payload as fast as the network allows."""
         vps_host = self.config.get('vps_host')
         vps_port = self.config.get('vps_port')
         overlay_host = self.config.get('overlay_host')
@@ -198,25 +199,28 @@ class SFTPUploader:
                 self._push_thread.start()
 
     def _scoreboard_worker(self):
-        """Worker thread: sends latest scoreboard payload, rate-limited to ~1/sec.
-        Exits when no more pending work remains."""
+        """Worker thread: sends scoreboard payloads as fast as network allows.
+        If a new payload arrives while the previous POST is in-flight, the old
+        one is skipped (latest-only). Exits after 5s idle."""
         session = requests.Session()
         try:
+            idle_count = 0
             while True:
                 with self._push_lock:
                     work = self._push_pending
                     self._push_pending = None
                 if work is None:
-                    return
+                    idle_count += 1
+                    if idle_count > 50:  # ~5s idle at 100ms sleeps → exit
+                        return
+                    time.sleep(0.1)
+                    continue
+                idle_count = 0
                 url, payload = work
                 try:
                     session.post(url, json=payload, timeout=5)
                 except Exception:
                     pass
-                time.sleep(1)  # Rate limit: max 1 push per second
-                with self._push_lock:
-                    if self._push_pending is None:
-                        return  # No new work queued during sleep
         finally:
             session.close()
 
