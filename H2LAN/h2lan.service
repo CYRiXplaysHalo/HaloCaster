@@ -1,0 +1,14 @@
+[Unit]
+Description=H2LAN FastAPI Server
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/SpartanLounge
+ExecStart=/home/SpartanLounge/venv/bin/uvicorn api:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

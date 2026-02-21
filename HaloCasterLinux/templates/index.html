@@ -190,6 +190,7 @@
         table {
             width: 100%;
             border-collapse: collapse;
+            table-layout: fixed;
         }
 
         th, td {
@@ -235,20 +236,6 @@
             padding: 50px;
             color: #666;
             font-size: 1.2em;
-        }
-
-        .medals {
-            display: flex;
-            gap: 5px;
-            flex-wrap: wrap;
-        }
-
-        .medal {
-            background: rgba(255, 215, 0, 0.2);
-            padding: 2px 8px;
-            border-radius: 3px;
-            font-size: 0.8em;
-            color: #ffd700;
         }
 
         footer {
@@ -370,12 +357,11 @@
                         <th>K/D</th>
                         <th>Spree</th>
                         <th>Headshots</th>
-                        <th>Medals</th>
                     </tr>
                 </thead>
                 <tbody id="scoreboardBody">
                     <tr>
-                        <td colspan="10" class="no-data">Connect to xemu to view stats</td>
+                        <td colspan="9" class="no-data">Connect to xemu to view stats</td>
                     </tr>
                 </tbody>
             </table>
@@ -428,6 +414,10 @@
                         <input type="text" id="sftpPublicPath" style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #1a1a2e; color: #fff;">
                     </div>
                     <div>
+                        <label style="display: block; margin-bottom: 5px; color: #888;">Private Stats Path (Identity):</label>
+                        <input type="text" id="sftpPrivatePath" style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #1a1a2e; color: #fff;">
+                    </div>
+                    <div>
                         <label style="display: block; margin-bottom: 5px; color: #888;">Theater Path:</label>
                         <input type="text" id="sftpTheaterPath" style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #1a1a2e; color: #fff;">
                     </div>
@@ -464,7 +454,7 @@
         </div>
 
         <footer>
-            HaloCaster Linux v1.2.1 | Real-time Halo 2 Stats from xemu
+            HaloCaster Linux v1.3.0 | Real-time Halo 2 Stats from xemu
         </footer>
     </div>
 
@@ -537,31 +527,37 @@
                 return;
             }
 
-            // Sort by kills
-            const players = [...state.players].sort((a, b) => b.kills - a.kills);
+            // Detect unique teams
+            const uniqueTeams = new Set(state.players.map(p => p.team));
+            const isFFA = uniqueTeams.size > 2;
+
+            let players;
+            if (isFFA) {
+                // FFA: sort by kills descending, hide teams
+                players = [...state.players].sort((a, b) => b.kills - a.kills);
+            } else {
+                // Team game: group by team (Red first, then Blue), highest kills at top of each
+                players = [...state.players].sort((a, b) => {
+                    if (a.team !== b.team) return a.team - b.team;
+                    return b.kills - a.kills;
+                });
+            }
 
             tbody.innerHTML = players.map(p => {
                 const teamClass = p.team === 0 ? 'team-red' : (p.team === 1 ? 'team-blue' : '');
-                const medals = [];
-                if (p.medals.double_kill) medals.push(`2x:${p.medals.double_kill}`);
-                if (p.medals.triple_kill) medals.push(`3x:${p.medals.triple_kill}`);
-                if (p.medals.killtacular) medals.push(`4x:${p.medals.killtacular}`);
-                if (p.medals.killing_spree) medals.push(`Spree:${p.medals.killing_spree}`);
-
                 const emblemUrl = p.emblem ? p.emblem.image_url : '';
 
                 return `
                     <tr>
                         <td>${emblemUrl ? `<img src="${emblemUrl}" class="emblem-img" onerror="this.style.display='none'">` : ''}</td>
                         <td><strong>${escapeHtml(p.name)}</strong></td>
-                        <td class="${teamClass}">${p.team_name}</td>
+                        <td class="${teamClass}">${isFFA ? '' : p.team_name}</td>
                         <td>${p.kills}</td>
                         <td>${p.deaths}</td>
                         <td>${p.assists}</td>
                         <td>${p.kd_ratio}</td>
                         <td>${p.best_spree}</td>
                         <td>${p.headshots}</td>
-                        <td><div class="medals">${medals.map(m => `<span class="medal">${m}</span>`).join('')}</div></td>
                     </tr>
                 `;
             }).join('');
@@ -903,6 +899,7 @@
                 document.getElementById('sftpUsername').value = config.username || '';
                 document.getElementById('sftpPassword').value = config.password || '';
                 document.getElementById('sftpPublicPath').value = config.public_path || '';
+                document.getElementById('sftpPrivatePath').value = config.private_path || '';
                 document.getElementById('sftpTheaterPath').value = config.theater_path || '';
                 document.getElementById('sftpWebhook').value = config.webhook_url || '';
                 document.getElementById('vpsHost').value = config.vps_host || '';
@@ -922,6 +919,7 @@
                 username: document.getElementById('sftpUsername').value,
                 password: document.getElementById('sftpPassword').value,
                 public_path: document.getElementById('sftpPublicPath').value,
+                private_path: document.getElementById('sftpPrivatePath').value,
                 theater_path: document.getElementById('sftpTheaterPath').value,
                 webhook_url: document.getElementById('sftpWebhook').value,
                 vps_host: document.getElementById('vpsHost').value,

@@ -10,7 +10,6 @@ XBE_BASE = 0x8005C000
 class Offsets:
     GAME_STATS              = 0x35ADF02
     WEAPON_STATS            = 0x35ADFE0
-    MEDAL_STATS             = 0x35ADF4E
     LIFE_CYCLE              = 0x35E4F04
     POST_GAME_REPORT        = 0x363A990
     SESSION_PLAYERS         = 0x35AD344

@@ -17,7 +17,6 @@ from .stats import GameState
 from .offsets import LifeCycle, Team
 from .config import Config
 from .sftp import SFTPUploader
-import requests
 
 
 class HaloCasterWeb:
@@ -329,25 +328,6 @@ class HaloCasterWeb:
                 })
             return jsonify({'players': identities})
 
-        @self.app.route('/api/emblem/<path:emblem_params>')
-        def api_emblem_proxy(emblem_params):
-            """Proxy emblem images from VPS to bypass CORS"""
-            try:
-                # Construct the VPS emblem URL
-                emblem_url = f"http://104.207.143.249:3001/{emblem_params}"
-                resp = requests.get(emblem_url, timeout=5)
-                if resp.status_code == 200:
-                    from flask import Response
-                    return Response(
-                        resp.content,
-                        mimetype='image/png',
-                        headers={'Cache-Control': 'public, max-age=3600'}
-                    )
-                return ('', 404)
-            except Exception as e:
-                print(f"[Web] Emblem proxy error: {e}")
-                return ('', 500)
-
         @self.app.route('/api/sftp/config', methods=['GET', 'POST'])
         def api_sftp_config():
             """Get or update SFTP configuration"""
@@ -628,6 +608,12 @@ class HaloCasterWeb:
                 'kills': p.game.kills,
                 'deaths': p.game.deaths,
                 'assists': p.game.assists,
+                'headshots': p.total_headshots,
+                'best_spree': p.game.best_spree,
+                'kd_ratio': p.kd_ratio,
+                'team': p.team,
+                'team_name': p.team_name,
+                'mac_address': p.identity.get_mac_with_fallback(p.name),
             }
             if p.team == Team.RED:
                 red_team['players'].append(player_data)
@@ -676,8 +662,8 @@ class HaloCasterWeb:
 
             # SFTP upload if enabled
             if self.sftp.is_enabled():
-                # Upload stats XLSX
-                self.sftp.upload_stats(xlsx_path, None, self._on_sftp_complete)
+                # Upload stats XLSX + identity XLSX
+                self.sftp.upload_stats(xlsx_path, identity_path, self._on_sftp_complete)
 
                 # Upload theater CSV
                 if theater_path:

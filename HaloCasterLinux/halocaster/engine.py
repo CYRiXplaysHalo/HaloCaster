@@ -20,7 +20,7 @@ from .offsets import (
     LOBBY_PLAYER_STRIDE
 )
 from .stats import (
-    GameStats, MedalStats, WeaponStats, PlayerStats,
+    GameStats, WeaponStats, PlayerStats,
     VariantInfo, GameState, parse_weapon_stats,
     PlayerIdentity, EmblemInfo
 )
@@ -41,7 +41,6 @@ class HaloCaster:
 
         # Resolved addresses
         self._addr_game_stats: int = 0
-        self._addr_medal_stats: int = 0
         self._addr_weapon_stats: int = 0
         self._addr_life_cycle: int = 0
         self._addr_variant_info: int = 0
@@ -120,7 +119,6 @@ class HaloCaster:
 
             # Calculate addresses
             self._addr_game_stats = self.host_base + Offsets.GAME_STATS
-            self._addr_medal_stats = self.host_base + Offsets.MEDAL_STATS
             self._addr_weapon_stats = self.host_base + Offsets.WEAPON_STATS
             self._addr_life_cycle = self.host_base + Offsets.LIFE_CYCLE
             self._addr_variant_info = self.host_base + Offsets.VARIANT_INFO
@@ -147,8 +145,9 @@ class HaloCaster:
         return True
 
     def add_callback(self, callback: Callable[[GameState], None]):
-        """Add callback for state updates"""
-        self._callbacks.append(callback)
+        """Add callback for state updates (prevents duplicates)"""
+        if callback not in self._callbacks:
+            self._callbacks.append(callback)
 
     def remove_callback(self, callback: Callable[[GameState], None]):
         """Remove callback"""
@@ -187,7 +186,6 @@ class HaloCaster:
                 print(f"[HaloCaster] host_base changed: 0x{self.host_base:X} → 0x{new_base:X}")
             self.host_base = new_base
             self._addr_game_stats = self.host_base + Offsets.GAME_STATS
-            self._addr_medal_stats = self.host_base + Offsets.MEDAL_STATS
             self._addr_weapon_stats = self.host_base + Offsets.WEAPON_STATS
             self._addr_life_cycle = self.host_base + Offsets.LIFE_CYCLE
             self._addr_variant_info = self.host_base + Offsets.VARIANT_INFO
@@ -309,7 +307,7 @@ class HaloCaster:
         # 8. Apply the resolved base and update all derived addresses
         self.host_base = new_base
         self._addr_game_stats = self.host_base + Offsets.GAME_STATS
-        self._addr_medal_stats = self.host_base + Offsets.MEDAL_STATS
+
         self._addr_weapon_stats = self.host_base + Offsets.WEAPON_STATS
         self._addr_life_cycle = self.host_base + Offsets.LIFE_CYCLE
         self._addr_variant_info = self.host_base + Offsets.VARIANT_INFO
@@ -353,7 +351,7 @@ class HaloCaster:
                 # Found a better base — re-apply addresses and re-read
                 self.host_base = scan_result
                 self._addr_game_stats = self.host_base + Offsets.GAME_STATS
-                self._addr_medal_stats = self.host_base + Offsets.MEDAL_STATS
+        
                 self._addr_weapon_stats = self.host_base + Offsets.WEAPON_STATS
                 self._addr_life_cycle = self.host_base + Offsets.LIFE_CYCLE
                 self._addr_variant_info = self.host_base + Offsets.VARIANT_INFO
@@ -906,7 +904,6 @@ class HaloCaster:
             ('session_players', Offsets.SESSION_PLAYERS, False),
             ('game_state_players', Offsets.GAME_STATE_PLAYERS, False),
             ('game_stats', Offsets.GAME_STATS, False),
-            ('medal_stats', Offsets.MEDAL_STATS, False),
             ('weapon_stats', Offsets.WEAPON_STATS, False),
             ('profile_enabled', Offsets.PROFILE_ENABLED, False),
             ('results_extra', Offsets.GAME_RESULTS_EXTRA, False),
@@ -985,8 +982,6 @@ class HaloCaster:
                     self._addr_game_state_players = self._pa_overrides['game_state_players']
                 if 'game_stats' in self._pa_overrides:
                     self._addr_game_stats = self._pa_overrides['game_stats']
-                if 'medal_stats' in self._pa_overrides:
-                    self._addr_medal_stats = self._pa_overrides['medal_stats']
                 if 'weapon_stats' in self._pa_overrides:
                     self._addr_weapon_stats = self._pa_overrides['weapon_stats']
                 if 'profile_enabled' in self._pa_overrides:
@@ -1230,12 +1225,10 @@ class HaloCaster:
         # Calculate addresses
         if player_index < 5:
             game_addr = self._addr_game_stats + (player_index * PLAYER_STRIDE)
-            medal_addr = self._addr_medal_stats + (player_index * PLAYER_STRIDE)
             weapon_base = self._addr_weapon_stats + (player_index * PLAYER_STRIDE)
         else:
             extra_offset = (player_index - 5) * PLAYER_STRIDE
             game_addr = self._addr_results_extra + extra_offset
-            medal_addr = self._addr_results_extra + 0x4C + extra_offset
             weapon_base = self._addr_results_extra + 0xDE + extra_offset
 
         session_addr = self._addr_session_players + (player_index * 0xA4)
@@ -1244,7 +1237,6 @@ class HaloCaster:
         weapon_total = MAX_WEAPONS * WEAPON_STAT_SIZE
         regions = [
             (game_addr, 0x36),          # Game stats
-            (medal_addr, 0x30),         # Medal stats
             (session_addr, 0x80),       # Session player info
             (weapon_base, weapon_total), # All weapons in one read
         ]
@@ -1255,22 +1247,36 @@ class HaloCaster:
             # Parse game stats
             stats.game = GameStats.from_bytes(data[0])
 
-            # Parse medal stats
-            stats.medals = MedalStats.from_bytes(data[1])
-
             # Parse session info
-            session_data = data[2]
+            session_data = data[1]
             try:
-                stats.name = session_data[:32].decode('utf-16-le').split('\x00')[0]
+                raw_name = session_data[:32].decode('utf-16-le').split('\x00')[0]
+                # Only accept printable ASCII (valid gamertags)
+                if raw_name and all(0x20 <= ord(c) < 0x7F for c in raw_name):
+                    stats.name = raw_name
             except:
                 stats.name = ""
+
+            # Fallback: if session_players has no name, try game_state_players
+            if not stats.name:
+                try:
+                    gs_addr = (self._addr_game_state_players + 0x4C +
+                               (player_index * GAME_STATE_PLAYER_STRIDE) +
+                               GameStatePlayerOffsets.PLAYER_NAME)
+                    name_bytes = self.mem.read(gs_addr, 32)
+                    fallback = name_bytes.decode('utf-16-le').split('\x00')[0]
+                    # Only accept printable ASCII (valid gamertags)
+                    if fallback and all(0x20 <= ord(c) < 0x7F for c in fallback):
+                        stats.name = fallback
+                except:
+                    pass
 
             if len(session_data) >= 0x7D:
                 stats.team = session_data[0x7C]
                 stats.team_name = Team.name(stats.team)
 
             # Parse weapon stats from contiguous block
-            weapon_block = data[3]
+            weapon_block = data[2]
             for w in range(MAX_WEAPONS):
                 offset = w * WEAPON_STAT_SIZE
                 weapon_data = weapon_block[offset:offset + WEAPON_STAT_SIZE]
@@ -1308,7 +1314,7 @@ class HaloCaster:
             try:
                 lobby_data = self.mem.read(lobby_addr, LOBBY_PLAYER_STRIDE)
                 name = lobby_data[:32].decode('utf-16-le').split('\x00')[0]
-                if not name:
+                if not name or not all(0x20 <= ord(c) < 0x7F for c in name):
                     continue
 
                 stats = PlayerStats(index=i)
