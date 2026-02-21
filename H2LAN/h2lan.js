@@ -873,15 +873,24 @@
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({password: password})
-        }).then(function(r) { return r.json(); }).then(function(d) {
+        }).then(function(r) {
+            if (!r.ok) {
+                return r.text().then(function(t) {
+                    var msg = "Server error " + r.status;
+                    try { var j = JSON.parse(t); msg = j.detail || j.error || msg; } catch(e) {}
+                    throw new Error(msg);
+                });
+            }
+            return r.json();
+        }).then(function(d) {
             if (d.ok) {
                 myLobbyId = d.lobby_id;
                 renderPrivateMatch();
             } else {
                 alert(d.error || d.detail || "Failed to create lobby");
             }
-        }).catch(function() {
-            alert("Failed to create lobby");
+        }).catch(function(err) {
+            alert(err.message || "Failed to create lobby");
         });
     }
 
