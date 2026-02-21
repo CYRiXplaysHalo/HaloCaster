@@ -98,101 +98,6 @@ class GameStats:
 
 
 @dataclass
-class MedalStats:
-    """Per-player medal statistics"""
-    double_kill: int = 0
-    triple_kill: int = 0
-    killtacular: int = 0
-    kill_frenzy: int = 0
-    killtrocity: int = 0
-    killamanjaro: int = 0
-    sniper_kill: int = 0
-    road_kill: int = 0
-    bone_cracker: int = 0
-    assassin: int = 0
-    vehicle_destroyed: int = 0
-    car_jacking: int = 0
-    stick_it: int = 0
-    killing_spree: int = 0
-    running_riot: int = 0
-    rampage: int = 0
-    berserker: int = 0
-    overkill: int = 0
-    flag_taken: int = 0
-    flag_carrier_kill: int = 0
-    flag_returned: int = 0
-    bomb_planted: int = 0
-    bomb_carrier_kill: int = 0
-    bomb_returned: int = 0
-
-    @staticmethod
-    def from_bytes(data: bytes) -> 'MedalStats':
-        """Parse medal stats from raw bytes"""
-        if len(data) < 0x30:
-            return MedalStats()
-
-        return MedalStats(
-            double_kill=struct.unpack('<H', data[0x00:0x02])[0],
-            triple_kill=struct.unpack('<H', data[0x02:0x04])[0],
-            killtacular=struct.unpack('<H', data[0x04:0x06])[0],
-            kill_frenzy=struct.unpack('<H', data[0x06:0x08])[0],
-            killtrocity=struct.unpack('<H', data[0x08:0x0A])[0],
-            killamanjaro=struct.unpack('<H', data[0x0A:0x0C])[0],
-            sniper_kill=struct.unpack('<H', data[0x0C:0x0E])[0],
-            road_kill=struct.unpack('<H', data[0x0E:0x10])[0],
-            bone_cracker=struct.unpack('<H', data[0x10:0x12])[0],
-            assassin=struct.unpack('<H', data[0x12:0x14])[0],
-            vehicle_destroyed=struct.unpack('<H', data[0x14:0x16])[0],
-            car_jacking=struct.unpack('<H', data[0x16:0x18])[0],
-            stick_it=struct.unpack('<H', data[0x18:0x1A])[0],
-            killing_spree=struct.unpack('<H', data[0x1A:0x1C])[0],
-            running_riot=struct.unpack('<H', data[0x1C:0x1E])[0],
-            rampage=struct.unpack('<H', data[0x1E:0x20])[0],
-            berserker=struct.unpack('<H', data[0x20:0x22])[0],
-            overkill=struct.unpack('<H', data[0x22:0x24])[0],
-            flag_taken=struct.unpack('<H', data[0x24:0x26])[0],
-            flag_carrier_kill=struct.unpack('<H', data[0x26:0x28])[0],
-            flag_returned=struct.unpack('<H', data[0x28:0x2A])[0],
-            bomb_planted=struct.unpack('<H', data[0x2A:0x2C])[0],
-            bomb_carrier_kill=struct.unpack('<H', data[0x2C:0x2E])[0],
-            bomb_returned=struct.unpack('<H', data[0x2E:0x30])[0],
-        )
-
-    def to_dict(self) -> dict:
-        return {
-            'double_kill': self.double_kill,
-            'triple_kill': self.triple_kill,
-            'killtacular': self.killtacular,
-            'kill_frenzy': self.kill_frenzy,
-            'killtrocity': self.killtrocity,
-            'killamanjaro': self.killamanjaro,
-            'sniper_kill': self.sniper_kill,
-            'road_kill': self.road_kill,
-            'bone_cracker': self.bone_cracker,
-            'assassin': self.assassin,
-            'vehicle_destroyed': self.vehicle_destroyed,
-            'car_jacking': self.car_jacking,
-            'stick_it': self.stick_it,
-            'killing_spree': self.killing_spree,
-            'running_riot': self.running_riot,
-            'rampage': self.rampage,
-            'berserker': self.berserker,
-            'overkill': self.overkill,
-        }
-
-    def total(self) -> int:
-        """Total medal count"""
-        return sum([
-            self.double_kill, self.triple_kill, self.killtacular,
-            self.kill_frenzy, self.killtrocity, self.killamanjaro,
-            self.sniper_kill, self.road_kill, self.bone_cracker,
-            self.assassin, self.vehicle_destroyed, self.car_jacking,
-            self.stick_it, self.killing_spree, self.running_riot,
-            self.rampage, self.berserker, self.overkill
-        ])
-
-
-@dataclass
 class WeaponStats:
     """Per-weapon statistics"""
     name: str = ""
@@ -305,17 +210,17 @@ class PlayerIdentity:
         return mac and mac != "000000000000"
 
     def get_mac_with_fallback(self, player_name: str) -> str:
-        """Get MAC address, generating fallback if invalid"""
+        """Get MAC address, generating fallback if invalid.
+        Fallback format: SL + gamertag chars padded to 22 total chars."""
         if self.is_valid_mac(self.mac_address):
             return self.mac_address
-        # Generate fallback: H2CR + player name letters
+        # Generate fallback: SL + player name alphanumeric chars, padded with X
         name_part = ""
         for c in (player_name or "").upper():
             if c.isalnum():
                 name_part += c
-                if len(name_part) >= 8:
-                    break
-        return "H2CR" + name_part.ljust(8, '0')
+        # SL prefix (2) + up to 20 chars of name, pad remainder with X
+        return "SL" + name_part[:20].ljust(20, 'X')
 
     def to_dict(self) -> dict:
         return {
@@ -333,7 +238,6 @@ class PlayerStats:
     team: int = 0
     team_name: str = ""
     game: GameStats = field(default_factory=GameStats)
-    medals: MedalStats = field(default_factory=MedalStats)
     weapons: Dict[str, WeaponStats] = field(default_factory=dict)
     identity: PlayerIdentity = field(default_factory=PlayerIdentity)
     emblem: EmblemInfo = field(default_factory=EmblemInfo)
@@ -387,9 +291,7 @@ class PlayerStats:
             'best_spree': self.game.best_spree,
             'headshots': self.total_headshots,
             'accuracy': self.accuracy,
-            'medals_total': self.medals.total(),
             'game': self.game.to_dict(),
-            'medals': self.medals.to_dict(),
             'identity': identity_dict,
             'emblem': self.emblem.to_dict(),
         }

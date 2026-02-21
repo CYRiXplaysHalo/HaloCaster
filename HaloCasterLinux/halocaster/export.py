@@ -48,7 +48,6 @@ class StatsExporter:
         # Create sheets
         self._create_details_sheet(wb, state.variant)
         self._create_scoreboard_sheet(wb, state.players)
-        self._create_medals_sheet(wb, state.players)
         self._create_weapons_sheet(wb, state.players)
 
         # Remove default sheet if empty
@@ -143,49 +142,6 @@ class StatsExporter:
         for col in range(1, len(headers) + 1):
             ws.column_dimensions[get_column_letter(col)].width = 12
 
-    def _create_medals_sheet(self, wb: Workbook, players: List[PlayerStats]):
-        """Create medals sheet"""
-        ws = wb.create_sheet("Medals")
-
-        headers = [
-            "Player", "Double Kill", "Triple Kill", "Killtacular", "Kill Frenzy",
-            "Killtrocity", "Killamanjaro", "Sniper Kill", "Road Kill",
-            "Assassin", "Stick It", "Killing Spree", "Running Riot",
-            "Rampage", "Berserker", "Overkill", "Total"
-        ]
-
-        # Header row
-        for col, header in enumerate(headers, 1):
-            cell = ws.cell(row=1, column=col, value=header)
-            cell.font = Font(bold=True)
-            cell.fill = PatternFill(start_color="4472C4", fill_type="solid")
-            cell.font = Font(bold=True, color="FFFFFF")
-
-        # Data rows
-        for row, player in enumerate(players, 2):
-            m = player.medals
-            ws.cell(row=row, column=1, value=player.name)
-            ws.cell(row=row, column=2, value=m.double_kill)
-            ws.cell(row=row, column=3, value=m.triple_kill)
-            ws.cell(row=row, column=4, value=m.killtacular)
-            ws.cell(row=row, column=5, value=m.kill_frenzy)
-            ws.cell(row=row, column=6, value=m.killtrocity)
-            ws.cell(row=row, column=7, value=m.killamanjaro)
-            ws.cell(row=row, column=8, value=m.sniper_kill)
-            ws.cell(row=row, column=9, value=m.road_kill)
-            ws.cell(row=row, column=10, value=m.assassin)
-            ws.cell(row=row, column=11, value=m.stick_it)
-            ws.cell(row=row, column=12, value=m.killing_spree)
-            ws.cell(row=row, column=13, value=m.running_riot)
-            ws.cell(row=row, column=14, value=m.rampage)
-            ws.cell(row=row, column=15, value=m.berserker)
-            ws.cell(row=row, column=16, value=m.overkill)
-            ws.cell(row=row, column=17, value=m.total())
-
-        # Auto-width
-        for col in range(1, len(headers) + 1):
-            ws.column_dimensions[get_column_letter(col)].width = 13
-
     def _create_weapons_sheet(self, wb: Workbook, players: List[PlayerStats]):
         """Create weapons sheet"""
         ws = wb.create_sheet("Weapons")
@@ -223,11 +179,11 @@ class StatsExporter:
             ws.column_dimensions[get_column_letter(col)].width = 8
 
     def _create_identity_sheet(self, wb: Workbook, players: List[PlayerStats]):
-        """Create player identity sheet with MAC/Xbox ID/Emblem"""
-        ws = wb.create_sheet("Player Identity")
+        """Create player identity sheet — matches Windows format exactly"""
+        ws = wb.create_sheet("Player Identities")
 
         headers = [
-            "Player", "Team", "Xbox ID", "MAC Address", "Emblem URL"
+            "Player Name", "Xbox Identifier", "Machine Identifier", "Emblem URL"
         ]
 
         # Header row
@@ -240,17 +196,15 @@ class StatsExporter:
         # Data rows
         for row, player in enumerate(players, 2):
             ws.cell(row=row, column=1, value=player.name)
-            ws.cell(row=row, column=2, value=player.team_name)
-            ws.cell(row=row, column=3, value=f"{player.identity.xbox_identifier:016X}" if player.identity.xbox_identifier else "")
-            ws.cell(row=row, column=4, value=player.identity.get_mac_with_fallback(player.name))
-            ws.cell(row=row, column=5, value=player.emblem.get_url())
+            ws.cell(row=row, column=2, value=f"{player.identity.xbox_identifier:016X}" if player.identity.xbox_identifier else "")
+            ws.cell(row=row, column=3, value=player.identity.get_mac_with_fallback(player.name))
+            ws.cell(row=row, column=4, value=player.emblem.get_url())
 
         # Auto-width
         ws.column_dimensions['A'].width = 18
-        ws.column_dimensions['B'].width = 10
-        ws.column_dimensions['C'].width = 20
-        ws.column_dimensions['D'].width = 15
-        ws.column_dimensions['E'].width = 80
+        ws.column_dimensions['B'].width = 20
+        ws.column_dimensions['C'].width = 25
+        ws.column_dimensions['D'].width = 80
 
     # =========================================================================
     #                        CSV EXPORT (Live/Theater)
@@ -270,7 +224,7 @@ class StatsExporter:
             writer.writerow([
                 'timestamp', 'player', 'team', 'kills', 'deaths', 'assists',
                 'kd_ratio', 'suicides', 'betrayals', 'best_spree', 'headshots',
-                'accuracy', 'double_kills', 'triple_kills', 'killing_sprees'
+                'accuracy'
             ])
 
             # Data
@@ -279,8 +233,7 @@ class StatsExporter:
                 writer.writerow([
                     timestamp, p.name, p.team_name, p.game.kills, p.game.deaths,
                     p.game.assists, p.kd_ratio, p.game.suicides, p.game.betrayals,
-                    p.game.best_spree, p.total_headshots, p.accuracy,
-                    p.medals.double_kill, p.medals.triple_kill, p.medals.killing_spree
+                    p.game.best_spree, p.total_headshots, p.accuracy
                 ])
 
         return filepath
@@ -297,7 +250,7 @@ class StatsExporter:
                 writer.writerow([
                     'timestamp', 'player', 'team', 'kills', 'deaths', 'assists',
                     'kd_ratio', 'suicides', 'betrayals', 'best_spree', 'headshots',
-                    'accuracy', 'double_kills', 'triple_kills', 'killing_sprees'
+                    'accuracy'
                 ])
 
             # Data
@@ -306,8 +259,7 @@ class StatsExporter:
                 writer.writerow([
                     timestamp, p.name, p.team_name, p.game.kills, p.game.deaths,
                     p.game.assists, p.kd_ratio, p.game.suicides, p.game.betrayals,
-                    p.game.best_spree, p.total_headshots, p.accuracy,
-                    p.medals.double_kill, p.medals.triple_kill, p.medals.killing_spree
+                    p.game.best_spree, p.total_headshots, p.accuracy
                 ])
 
     def export_csv_theater(self, states: List[GameState], filename: Optional[str] = None) -> str:

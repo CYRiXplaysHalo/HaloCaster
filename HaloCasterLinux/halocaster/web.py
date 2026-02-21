@@ -634,7 +634,6 @@ class HaloCasterWeb:
                 'team': p.team,
                 'team_name': p.team_name,
                 'mac_address': p.identity.get_mac_with_fallback(p.name),
-                'medals': p.medals.to_dict(),
             }
             if p.team == Team.RED:
                 red_team['players'].append(player_data)
@@ -683,8 +682,8 @@ class HaloCasterWeb:
 
             # SFTP upload if enabled
             if self.sftp.is_enabled():
-                # Upload stats XLSX
-                self.sftp.upload_stats(xlsx_path, None, self._on_sftp_complete)
+                # Upload stats XLSX + identity XLSX
+                self.sftp.upload_stats(xlsx_path, identity_path, self._on_sftp_complete)
 
                 # Upload theater CSV
                 if theater_path:
