@@ -207,6 +207,8 @@ async def webhook_scoreboard(request):
     except Exception:
         return web.json_response({'error': 'invalid json'}, status=400)
 
+    log.info(f"[Scoreboard] Data from {request.remote}: {json.dumps(data, indent=2)}")
+
     host = data.get('host', request.remote)
     slot = _find_slot_by_host(host)
 
