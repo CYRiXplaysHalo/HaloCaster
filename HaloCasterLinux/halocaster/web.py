@@ -817,6 +817,14 @@ class HaloCasterWeb:
     def run(self):
         """Run the web server"""
         print(f"[Web] Starting server on http://{self.host}:{self.port}")
+
+        # Auto-create virtual Xbox 360 controllers (Bot Pad 1-4) on startup
+        result = self._vpad_manager.create_all()
+        if result.get('success'):
+            print(f"[Web] Virtual controllers ready: {result['created']}/4 pads created")
+        else:
+            print(f"[Web] Virtual controllers failed: {result.get('error', result)}")
+
         # Auto-launch in background
         import threading
         threading.Thread(target=self._auto_launch_xemu, daemon=True).start()
