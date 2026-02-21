@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HaloCaster Linux</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #fff;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #4a9eff;
+        }
+
+        h1 {
+            font-size: 2.5em;
+            color: #4a9eff;
+            text-shadow: 0 0 20px rgba(74, 158, 255, 0.5);
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #ff4444;
+            box-shadow: 0 0 10px #ff4444;
+        }
+
+        .status-indicator.connected {
+            background: #44ff44;
+            box-shadow: 0 0 10px #44ff44;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background: #4a9eff;
+            color: #fff;
+        }
+
+        .btn-primary:hover {
+            background: #3a8eef;
+            box-shadow: 0 0 15px rgba(74, 158, 255, 0.5);
+        }
+
+        .btn-danger {
+            background: #ff4444;
+            color: #fff;
+        }
+
+        .btn-success {
+            background: #44aa44;
+            color: #fff;
+        }
+
+        .toggle-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 15px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .toggle-label input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 0;
+            margin-bottom: 0;
+        }
+
+        .tab-btn {
+            padding: 10px 25px;
+            background: rgba(255, 255, 255, 0.05);
+            border: none;
+            color: #888;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            border-radius: 10px 10px 0 0;
+            transition: all 0.2s;
+        }
+
+        .tab-btn.active {
+            background: rgba(255, 255, 255, 0.05);
+            color: #4a9eff;
+            border-bottom: 2px solid #4a9eff;
+        }
+
+        .tab-btn:hover {
+            color: #fff;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .emblem-img {
+            width: 40px;
+            height: 40px;
+            border-radius: 5px;
+        }
+
+        .game-info {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .info-card {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .info-card h3 {
+            font-size: 0.9em;
+            color: #aaa;
+            margin-bottom: 10px;
+        }
+
+        .info-card .value {
+            font-size: 1.8em;
+            font-weight: bold;
+            color: #4a9eff;
+        }
+
+        .scoreboard {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 30px;
+        }
+
+        .scoreboard h2 {
+            background: rgba(74, 158, 255, 0.2);
+            padding: 15px 20px;
+            font-size: 1.2em;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+        }
+
+        th {
+            background: rgba(255, 255, 255, 0.1);
+            font-weight: bold;
+            color: #4a9eff;
+        }
+
+        tr:nth-child(even) {
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        tr:hover {
+            background: rgba(74, 158, 255, 0.1);
+        }
+
+        .team-red { color: #ff6666; }
+        .team-blue { color: #6666ff; }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+
+        .recording {
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .no-data {
+            text-align: center;
+            padding: 50px;
+            color: #666;
+            font-size: 1.2em;
+        }
+
+        .medals {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+
+        .medal {
+            background: rgba(255, 215, 0, 0.2);
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-size: 0.8em;
+            color: #ffd700;
+        }
+
+        footer {
+            text-align: center;
+            margin-top: 40px;
+            padding-top: 20px;
+            border-top: 1px solid #333;
+            color: #666;
+        }
+
+        .debug-console {
+            background: #0a0a0a;
+            border-radius: 10px;
+            margin-top: 30px;
+            overflow: hidden;
+        }
+
+        .debug-console h2 {
+            background: rgba(255, 100, 100, 0.2);
+            padding: 10px 20px;
+            font-size: 1em;
+            color: #ff6666;
+        }
+
+        .debug-output {
+            height: 200px;
+            overflow-y: auto;
+            padding: 10px 15px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+
+        .debug-line {
+            margin: 2px 0;
+        }
+
+        .debug-line .timestamp {
+            color: #666;
+        }
+
+        .debug-line.info { color: #4a9eff; }
+        .debug-line.success { color: #44ff44; }
+        .debug-line.error { color: #ff4444; }
+        .debug-line.warn { color: #ffaa00; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>HaloCaster Linux</h1>
+            <div class="status">
+                <span id="lobbyState" style="margin-right: 15px; color: #888;"></span>
+                <div class="status-indicator" id="statusIndicator"></div>
+                <span id="statusText"></span>
+            </div>
+        </header>
+
+        <div class="controls">
+            <button class="btn btn-primary" id="launchBtn" onclick="launchXemu()">Launch xemu</button>
+            <button class="btn btn-primary" onclick="rehook()" title="Re-resolve memory addresses after ISO reload">Re-hook</button>
+            <label class="toggle-label">
+                <input type="checkbox" id="autoLaunchCheck" checked onchange="toggleAutoLaunch()">
+                <span>Auto Launch</span>
+            </label>
+            <label class="toggle-label">
+                <input type="checkbox" id="dediModeCheck" checked onchange="toggleDediMode()">
+                <span>Dedi Mode</span>
+            </label>
+            <label class="toggle-label">
+                <input type="checkbox" id="snapshotCheck" checked onchange="toggleSnapshot()">
+                <span>Load Snapshot</span>
+            </label>
+            <label class="toggle-label">
+                <input type="checkbox" id="warmupModeCheck" onchange="toggleWarmupMode()">
+                <span>Warmup Mode</span>
+            </label>
+            <label class="toggle-label">
+                <input type="checkbox" id="passLeaderCheck" onchange="togglePassLeader()">
+                <span>Pass Leader</span>
+            </label>
+        </div>
+
+        <div class="game-info">
+            <div class="info-card">
+                <h3>Map</h3>
+                <div class="value" id="mapName">-</div>
+            </div>
+            <div class="info-card">
+                <h3>Game Type</h3>
+                <div class="value" id="gameType">-</div>
+            </div>
+            <div class="info-card">
+                <h3>Duration</h3>
+                <div class="value" id="duration">0:00</div>
+            </div>
+            <div class="info-card">
+                <h3>Players</h3>
+                <div class="value" id="playerCount">0</div>
+            </div>
+        </div>
+
+        <div class="tabs">
+            <button class="tab-btn active" onclick="showTab('scoreboard')">Scoreboard</button>
+            <button class="tab-btn" onclick="showTab('identity')">Identity</button>
+            <button class="tab-btn" onclick="showTab('settings')">Settings</button>
+        </div>
+
+        <div class="scoreboard tab-content active" id="scoreboard-tab">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 50px;"></th>
+                        <th>Player</th>
+                        <th>Team</th>
+                        <th>Kills</th>
+                        <th>Deaths</th>
+                        <th>Assists</th>
+                        <th>K/D</th>
+                        <th>Spree</th>
+                        <th>Headshots</th>
+                        <th>Medals</th>
+                    </tr>
+                </thead>
+                <tbody id="scoreboardBody">
+                    <tr>
+                        <td colspan="10" class="no-data">Connect to xemu to view stats</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="scoreboard tab-content" id="identity-tab">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Player</th>
+                        <th>Team</th>
+                        <th>Xbox ID</th>
+                        <th>MAC Address</th>
+                    </tr>
+                </thead>
+                <tbody id="identityBody">
+                    <tr>
+                        <td colspan="4" class="no-data">Connect to xemu to view identities</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="tab-content" id="settings-tab" style="padding: 20px;">
+            <div style="max-width: 600px;">
+                <h3 style="margin-bottom: 20px; color: #4a9eff;">SFTP Auto-Upload Settings</h3>
+                <p style="color: #888; margin-bottom: 15px; font-size: 12px;">SFTP auto-enabled when username and password are configured.</p>
+
+                <div style="display: grid; gap: 15px;">
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; color: #888;">Host:</label>
+                        <input type="text" id="sftpHost" style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #1a1a2e; color: #fff;">
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                        <div>
+                            <label style="display: block; margin-bottom: 5px; color: #888;">Port:</label>
+                            <input type="number" id="sftpPort" style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #1a1a2e; color: #fff;">
+                        </div>
+                        <div>
+                            <label style="display: block; margin-bottom: 5px; color: #888;">Username:</label>
+                            <input type="text" id="sftpUsername" style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #1a1a2e; color: #fff;">
+                        </div>
+                    </div>
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; color: #888;">Password:</label>
+                        <input type="password" id="sftpPassword" style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #1a1a2e; color: #fff;">
+                    </div>
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; color: #888;">Public Stats Path:</label>
+                        <input type="text" id="sftpPublicPath" style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #1a1a2e; color: #fff;">
+                    </div>
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; color: #888;">Theater Path:</label>
+                        <input type="text" id="sftpTheaterPath" style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #1a1a2e; color: #fff;">
+                    </div>
+                    <div>
+                        <label style="display: block; margin-bottom: 5px; color: #888;">Webhook URL:</label>
+                        <input type="text" id="sftpWebhook" style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #1a1a2e; color: #fff;">
+                    </div>
+                </div>
+
+                <div style="margin-top: 20px; display: flex; gap: 10px;">
+                    <button class="btn btn-primary" onclick="saveSftpConfig()">Save Config</button>
+                    <button class="btn btn-success" onclick="testSftpConnection()">Test Connection</button>
+                </div>
+
+                <h3 style="margin-top: 40px; margin-bottom: 20px; color: #4a9eff;">VPS Live Push Settings</h3>
+                <div style="display: grid; gap: 15px;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                        <div>
+                            <label style="display: block; margin-bottom: 5px; color: #888;">VPS Host:</label>
+                            <input type="text" id="vpsHost" style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #1a1a2e; color: #fff;">
+                        </div>
+                        <div>
+                            <label style="display: block; margin-bottom: 5px; color: #888;">VPS Port:</label>
+                            <input type="number" id="vpsPort" style="width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #333; background: #1a1a2e; color: #fff;">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="debug-console">
+            <h2>Debug Console</h2>
+            <div class="debug-output" id="debugOutput"></div>
+        </div>
+
+        <footer>
+            HaloCaster Linux v1.2.1 | Real-time Halo 2 Stats from xemu
+        </footer>
+    </div>
+
+    <script>
+        let socket = null;
+        let connected = false;
+
+        function debugLog(message, type = 'info') {
+            const output = document.getElementById('debugOutput');
+            const line = document.createElement('div');
+            line.className = `debug-line ${type}`;
+            const time = new Date().toLocaleTimeString();
+            line.innerHTML = `<span class="timestamp">[${time}]</span> ${message}`;
+            output.appendChild(line);
+            output.scrollTop = output.scrollHeight;
+        }
+
+        function initSocket() {
+            socket = io({transports: ['websocket']});
+
+            socket.on('connect', () => {
+                debugLog('Connected to HaloCaster', 'success');
+            });
+
+            socket.on('disconnect', (reason) => {
+                debugLog('Disconnected: ' + reason, 'warn');
+            });
+
+            socket.on('state', (state) => {
+                updateUI(state);
+            });
+
+            socket.on('debug', (msg) => {
+                debugLog(msg.message, msg.type || 'info');
+            });
+        }
+
+        function updateUI(state) {
+            // Update connection status based on actual xemu connection
+            const indicator = document.getElementById('statusIndicator');
+            const statusText = document.getElementById('statusText');
+            const lobbyState = document.getElementById('lobbyState');
+
+            if (state.connected && !connected) {
+                connected = true;
+                indicator.classList.add('connected');
+                statusText.textContent = 'Hooked';
+            } else if (!state.connected && connected) {
+                connected = false;
+                indicator.classList.remove('connected');
+                statusText.textContent = 'Disconnected';
+            }
+
+            // Update lobby state
+            if (state.life_cycle_name) {
+                lobbyState.textContent = state.life_cycle_name;
+            }
+
+            // Update game info
+            document.getElementById('mapName').textContent = state.variant.map_name || '-';
+            document.getElementById('gameType').textContent = state.variant.game_type_name || '-';
+            document.getElementById('duration').textContent = state.variant.duration || '0:00';
+            document.getElementById('playerCount').textContent = state.player_count || 0;
+
+            // Update scoreboard
+            const tbody = document.getElementById('scoreboardBody');
+
+            if (!state.players || state.players.length === 0) {
+                tbody.innerHTML = '';
+                return;
+            }
+
+            // Sort by kills
+            const players = [...state.players].sort((a, b) => b.kills - a.kills);
+
+            tbody.innerHTML = players.map(p => {
+                const teamClass = p.team === 0 ? 'team-red' : (p.team === 1 ? 'team-blue' : '');
+                const medals = [];
+                if (p.medals.double_kill) medals.push(`2x:${p.medals.double_kill}`);
+                if (p.medals.triple_kill) medals.push(`3x:${p.medals.triple_kill}`);
+                if (p.medals.killtacular) medals.push(`4x:${p.medals.killtacular}`);
+                if (p.medals.killing_spree) medals.push(`Spree:${p.medals.killing_spree}`);
+
+                const emblemUrl = p.emblem ? p.emblem.image_url : '';
+
+                return `
+                    <tr>
+                        <td>${emblemUrl ? `<img src="${emblemUrl}" class="emblem-img" onerror="this.style.display='none'">` : ''}</td>
+                        <td><strong>${escapeHtml(p.name)}</strong></td>
+                        <td class="${teamClass}">${p.team_name}</td>
+                        <td>${p.kills}</td>
+                        <td>${p.deaths}</td>
+                        <td>${p.assists}</td>
+                        <td>${p.kd_ratio}</td>
+                        <td>${p.best_spree}</td>
+                        <td>${p.headshots}</td>
+                        <td><div class="medals">${medals.map(m => `<span class="medal">${m}</span>`).join('')}</div></td>
+                    </tr>
+                `;
+            }).join('');
+
+            // Also update identity tab
+            updateIdentityTab(state.players);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        async function launchXemu() {
+            const btn = document.getElementById('launchBtn');
+            const indicator = document.getElementById('statusIndicator');
+            const statusText = document.getElementById('statusText');
+
+            btn.textContent = 'Launching...';
+            btn.disabled = true;
+            debugLog('Starting xemu launch sequence...', 'info');
+
+            try {
+                // Step 1: Launch xemu (kills existing if running)
+                debugLog('Spawning xemu process with QMP enabled...', 'info');
+                const launchResp = await fetch('/api/launch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                const launchData = await launchResp.json();
+
+                if (!launchData.success) {
+                    debugLog('Launch failed: ' + launchData.error, 'error');
+                    btn.textContent = 'Launch xemu';
+                    btn.disabled = false;
+                    return;
+                }
+
+                debugLog(`xemu started with PID: ${launchData.pid}`, 'success');
+                debugLog(`QMP listening on port 4444`, 'info');
+
+                // Step 2: Auto-connect
+                btn.textContent = 'Hooking...';
+                debugLog('Connecting to QMP and resolving memory addresses...', 'info');
+
+                const connectResp = await fetch('/api/connect', { method: 'POST' });
+                const connectData = await connectResp.json();
+
+                if (connectData.success) {
+                    connected = true;
+                    btn.textContent = 'Relaunch xemu';
+                    btn.disabled = false;
+                    btn.classList.remove('btn-primary', 'btn-warning');
+                    btn.classList.add('btn-success');
+                    indicator.classList.add('connected');
+                    statusText.textContent = 'Hooked';
+                    debugLog('Successfully hooked into xemu memory!', 'success');
+                    if (connectData.host_base) {
+                        debugLog(`Host base address: 0x${connectData.host_base.toString(16).toUpperCase()}`, 'info');
+                    }
+                    debugLog('Polling started at 10Hz', 'info');
+                } else {
+                    btn.textContent = 'Relaunch xemu';
+                    btn.disabled = false;
+                    btn.classList.remove('btn-primary', 'btn-success');
+                    btn.classList.add('btn-warning');
+                    debugLog('xemu launched but hook failed: ' + (connectData.error || 'Unknown'), 'error');
+                }
+            } catch (e) {
+                debugLog('Error: ' + e.message, 'error');
+                btn.textContent = 'Launch xemu';
+                btn.disabled = false;
+            }
+        }
+
+        async function rehook() {
+            debugLog('Re-hooking (full QMP reconnect + verify)...', 'info');
+            try {
+                const resp = await fetch('/api/rehook', { method: 'POST' });
+                const data = await resp.json();
+                const d = data.diagnostics || {};
+
+                // Show translation chain
+                if (d.translate_base) {
+                    debugLog(`GVA ${d.translate_base.gva} → GPA ${d.translate_base.gpa} → HVA ${d.translate_base.hva}`, 'info');
+                }
+                if (d.base_changed !== undefined) {
+                    debugLog(`Base: ${d.old_host_base} → ${d.new_host_base} (${d.base_changed ? 'CHANGED!' : 'same'})`, d.base_changed ? 'warning' : 'info');
+                }
+
+                // Contiguity check
+                if (d.contiguity && typeof d.contiguity === 'object') {
+                    debugLog(`Contiguity: ${d.contiguity.ok ? 'OK' : 'FAILED (diff=' + d.contiguity.actual + ')'}`, d.contiguity.ok ? 'success' : 'error');
+                }
+
+                // Identity mapping coverage
+                if (d.identity_map_4mb) {
+                    debugLog(`Identity map: ${d.identity_map_4mb.join(', ')} (of 0-64MB)`, 'info');
+                }
+
+                // Address verification (direct translate vs offset math)
+                if (d.addr_verify) {
+                    if (typeof d.addr_verify === 'object') {
+                        if (d.addr_verify.match) {
+                            debugLog('Addr verify: offset matches direct translate', 'success');
+                        } else {
+                            debugLog(`Addr MISMATCH: offset=${d.addr_verify.via_offset} direct=${d.addr_verify.via_direct}`, 'error');
+                        }
+                    } else {
+                        debugLog(`Addr verify: ${d.addr_verify}`, 'error');
+                    }
+                }
+                if (d.corrected_base) {
+                    debugLog(`Auto-corrected base: ${d.corrected_base}`, 'warning');
+                }
+
+                // Sanity reads at original offsets
+                if (d.life_cycle_value !== undefined) {
+                    debugLog(`Life cycle: ${d.life_cycle_value} raw=[${d.life_cycle_raw}] ${d.life_cycle_valid ? '✓' : '✗ INVALID'}`, d.life_cycle_valid ? 'success' : 'error');
+                }
+                if (d.game_type_value !== undefined) {
+                    debugLog(`Game type: ${d.game_type_value} ${d.game_type_valid ? '✓' : '✗ INVALID'}`, d.game_type_valid ? 'success' : 'error');
+                }
+                if (d.variant_name) {
+                    debugLog(`Variant: "${d.variant_name}"`, 'info');
+                }
+
+                // XBE scan results (triggered when data is invalid)
+                if (d.xbe_scan) {
+                    const good = d.xbe_scan.includes('found') || d.xbe_scan.includes('VA resolution');
+                    debugLog(`XBE scan: ${d.xbe_scan}`, good ? 'success' : 'info');
+                }
+                if (d.xbe_scan_hits) {
+                    debugLog(`XBE headers at: ${d.xbe_scan_hits.join(', ')}`, 'info');
+                }
+                // Show XBE header details (base_va, image_size)
+                for (const [k, v] of Object.entries(d)) {
+                    if (k.startsWith('xbe_header_') && typeof v === 'object') {
+                        debugLog(`  ${k}: base_va=${v.base_va} size=${v.image_size_mb || v.image_size}`, 'info');
+                    }
+                    if (k.startsWith('va_resolve_') && typeof v === 'object') {
+                        const parts = [`base_va=${v.base_va}`];
+                        if (v.lc_gpa) parts.push(`lc_gpa=${v.lc_gpa}`);
+                        if (v.phys_base) parts.push(`phys=${v.phys_base}`);
+                        if (v.life_cycle !== undefined) parts.push(`lc=${v.life_cycle} gt=${v.game_type}`);
+                        if (v.variant) parts.push(`variant="${v.variant}"`);
+                        if (v.error) parts.push(`err: ${v.error}`);
+                        if (v.note) parts.push(v.note);
+                        const ok = v.valid === true;
+                        debugLog(`  ${k}: ${parts.join(', ')}`, ok ? 'success' : 'warning');
+                    }
+                }
+                if (d.xbe_phase2) {
+                    debugLog(`Phase 2: ${d.xbe_phase2}`, 'info');
+                }
+                if (d.xbe_phase3) {
+                    debugLog(`Phase 3: ${d.xbe_phase3}`, d.xbe_phase3.includes('0') && !d.xbe_phase3.startsWith('0') ? 'info' : 'info');
+                }
+                for (const [k, v] of Object.entries(d)) {
+                    if (k.startsWith('p3_hit_') && typeof v === 'object') {
+                        debugLog(`  ${k}: lc=${v.life_cycle} gt=${v.game_type} variant="${v.variant}" score=${v.score}`, v.score > 5 ? 'success' : 'warning');
+                    }
+                }
+                if (d.xbe_base_delta) {
+                    debugLog(`Base shift: ${d.xbe_base_delta}`, 'warning');
+                }
+                // Corrected reads after XBE scan found new base
+                if (d.corrected_life_cycle !== undefined) {
+                    debugLog(`Corrected life cycle: ${d.corrected_life_cycle} ${d.corrected_lc_valid ? '✓' : '✗'}`, d.corrected_lc_valid ? 'success' : 'error');
+                }
+                if (d.corrected_game_type !== undefined) {
+                    debugLog(`Corrected game type: ${d.corrected_game_type} ${d.corrected_gt_valid ? '✓' : '✗'}`, d.corrected_gt_valid ? 'success' : 'error');
+                }
+                if (d.corrected_variant) {
+                    debugLog(`Corrected variant: "${d.corrected_variant}"`, 'success');
+                }
+                // Lobby player diagnostic dumps
+                for (const [k, v] of Object.entries(d)) {
+                    if (k.startsWith('lobby_player_') && typeof v === 'object') {
+                        const hasName = v.name && v.name !== '(empty)';
+                        debugLog(`  ${k}: name="${v.name}" hex=[${v.hex_48}]`, hasName ? 'info' : 'warning');
+                    }
+                }
+                // Phase 4: Page table walk results
+                if (d.cr3) {
+                    debugLog(`CR3: ${d.cr3}`, 'info');
+                }
+                for (const [k, v] of Object.entries(d)) {
+                    if (k.startsWith('pt_walk_')) {
+                        const ok = typeof v === 'string' && v.startsWith('OK');
+                        debugLog(`Page table (${k.replace('pt_walk_','')}): ${v}`, ok ? 'success' : 'warning');
+                    }
+                    if (k.startsWith('pt_lobby_player_') && typeof v === 'object') {
+                        const hasName = v.name && v.name !== '(empty)';
+                        debugLog(`  PT ${k.replace('pt_','')}: name="${v.name}"`, hasName ? 'success' : 'warning');
+                    }
+                }
+                if (d.pt_life_cycle !== undefined) {
+                    debugLog(`PT life cycle: ${d.pt_life_cycle}`, 'success');
+                }
+                if (d.pt_variant) {
+                    debugLog(`PT variant: "${d.pt_variant}"`, 'success');
+                }
+                // Phase 5: Lobby player scan results
+                if (d.lobby_scan) {
+                    const ok = d.lobby_scan.startsWith('found');
+                    debugLog(`Lobby scan: ${d.lobby_scan}`, ok ? 'success' : 'warning');
+                }
+                for (const [k, v] of Object.entries(d)) {
+                    if (k.startsWith('scan_lobby_')) {
+                        const hasName = v && v !== '(empty)';
+                        debugLog(`  Scanned ${k.replace('scan_','')}: "${v}"`, hasName ? 'success' : 'info');
+                    }
+                }
+
+                if (data.success) {
+                    debugLog('Re-hook complete!', 'success');
+                } else {
+                    debugLog('Re-hook failed: ' + (data.error || d.error || 'unknown'), 'error');
+                }
+            } catch (e) {
+                debugLog('Re-hook request failed: ' + e.message, 'error');
+            }
+        }
+
+        function showTab(tabName) {
+            // Hide all tab content
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            // Remove active from all tab buttons
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            // Show selected tab
+            document.getElementById(tabName + '-tab').classList.add('active');
+            // Mark button active
+            event.target.classList.add('active');
+        }
+
+        async function toggleDediMode() {
+            const enabled = document.getElementById('dediModeCheck').checked;
+            try {
+                await fetch('/api/dedi_mode', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: enabled })
+                });
+                debugLog(`Dedi mode ${enabled ? 'enabled' : 'disabled'}`, 'info');
+            } catch (e) {
+                debugLog('Failed to toggle dedi mode: ' + e.message, 'error');
+            }
+        }
+
+        async function toggleSnapshot() {
+            const enabled = document.getElementById('snapshotCheck').checked;
+            try {
+                await fetch('/api/snapshot_mode', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: enabled })
+                });
+                debugLog(`Snapshot loading ${enabled ? 'enabled' : 'disabled'}`, 'info');
+            } catch (e) {
+                debugLog('Failed to toggle snapshot: ' + e.message, 'error');
+            }
+        }
+
+        async function toggleAutoLaunch() {
+            const enabled = document.getElementById('autoLaunchCheck').checked;
+            try {
+                await fetch('/api/auto_launch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: enabled })
+                });
+                debugLog(`Auto launch ${enabled ? 'enabled' : 'disabled'}`, 'info');
+            } catch (e) {
+                debugLog('Failed to toggle auto launch: ' + e.message, 'error');
+            }
+        }
+
+        async function togglePassLeader() {
+            const enabled = document.getElementById('passLeaderCheck').checked;
+            try {
+                await fetch('/api/pass_leader', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: enabled })
+                });
+                debugLog(`Pass leader ${enabled ? 'enabled' : 'disabled'}`, 'info');
+            } catch (e) {
+                debugLog('Failed to toggle pass leader: ' + e.message, 'error');
+            }
+        }
+
+        async function toggleWarmupMode() {
+            const enabled = document.getElementById('warmupModeCheck').checked;
+            try {
+                await fetch('/api/warmup_mode', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: enabled })
+                });
+                debugLog(`Warmup mode ${enabled ? 'enabled' : 'disabled'}`, 'info');
+            } catch (e) {
+                debugLog('Failed to toggle warmup mode: ' + e.message, 'error');
+            }
+        }
+
+        function updateIdentityTab(players) {
+            const tbody = document.getElementById('identityBody');
+            if (!players || players.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="4" class="no-data">No players</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = players.map(p => {
+                const xboxId = p.identity ? p.identity.xbox_identifier_hex : '';
+                const mac = p.identity ? p.identity.mac_address : '';
+                return `
+                    <tr>
+                        <td><strong>${escapeHtml(p.name)}</strong></td>
+                        <td>${p.team_name}</td>
+                        <td style="font-family: monospace; font-size: 11px;">${xboxId || '-'}</td>
+                        <td style="font-family: monospace;">${mac || '-'}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function loadSftpConfig() {
+            try {
+                const resp = await fetch('/api/sftp/config');
+                const config = await resp.json();
+                document.getElementById('sftpHost').value = config.host || '';
+                document.getElementById('sftpPort').value = config.port || 22;
+                document.getElementById('sftpUsername').value = config.username || '';
+                document.getElementById('sftpPassword').value = config.password || '';
+                document.getElementById('sftpPublicPath').value = config.public_path || '';
+                document.getElementById('sftpTheaterPath').value = config.theater_path || '';
+                document.getElementById('sftpWebhook').value = config.webhook_url || '';
+                document.getElementById('vpsHost').value = config.vps_host || '';
+                document.getElementById('vpsPort').value = config.vps_port || 8085;
+                if (config.enabled) {
+                    debugLog('SFTP auto-enabled with saved credentials', 'success');
+                }
+            } catch (e) {
+                debugLog('Failed to load SFTP config: ' + e.message, 'error');
+            }
+        }
+
+        async function saveSftpConfig() {
+            const config = {
+                host: document.getElementById('sftpHost').value,
+                port: parseInt(document.getElementById('sftpPort').value) || 22,
+                username: document.getElementById('sftpUsername').value,
+                password: document.getElementById('sftpPassword').value,
+                public_path: document.getElementById('sftpPublicPath').value,
+                theater_path: document.getElementById('sftpTheaterPath').value,
+                webhook_url: document.getElementById('sftpWebhook').value,
+                vps_host: document.getElementById('vpsHost').value,
+                vps_port: parseInt(document.getElementById('vpsPort').value) || 8085,
+            };
+
+            try {
+                const resp = await fetch('/api/sftp/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(config)
+                });
+                const result = await resp.json();
+                if (result.success) {
+                    debugLog('SFTP config saved', 'success');
+                } else {
+                    debugLog('Failed to save config', 'error');
+                }
+            } catch (e) {
+                debugLog('Failed to save SFTP config: ' + e.message, 'error');
+            }
+        }
+
+        async function testSftpConnection() {
+            debugLog('Testing SFTP connection...', 'info');
+            try {
+                const resp = await fetch('/api/sftp/test', { method: 'POST' });
+                const result = await resp.json();
+                if (result.success) {
+                    debugLog('SFTP connection successful!', 'success');
+                    alert('Connection successful!');
+                } else {
+                    debugLog('SFTP test failed: ' + result.error, 'error');
+                    alert('Connection failed: ' + result.error);
+                }
+            } catch (e) {
+                debugLog('SFTP test error: ' + e.message, 'error');
+                alert('Error: ' + e.message);
+            }
+        }
+
+        async function loadToggleStates() {
+            try {
+                const [dediResp, passLeaderResp, autoLaunchResp, snapshotResp, warmupResp] = await Promise.all([
+                    fetch('/api/dedi_mode'),
+                    fetch('/api/pass_leader'),
+                    fetch('/api/auto_launch'),
+                    fetch('/api/snapshot_mode'),
+                    fetch('/api/warmup_mode')
+                ]);
+                const dediData = await dediResp.json();
+                const passLeaderData = await passLeaderResp.json();
+                const autoLaunchData = await autoLaunchResp.json();
+                const snapshotData = await snapshotResp.json();
+                const warmupData = await warmupResp.json();
+                document.getElementById('dediModeCheck').checked = dediData.dedi_mode;
+                document.getElementById('passLeaderCheck').checked = passLeaderData.pass_leader;
+                document.getElementById('autoLaunchCheck').checked = autoLaunchData.auto_launch;
+                document.getElementById('snapshotCheck').checked = snapshotData.snapshot_mode;
+                document.getElementById('warmupModeCheck').checked = warmupData.warmup_mode;
+            } catch (e) {
+                console.error('Failed to load toggle states:', e);
+            }
+        }
+
+        // Initialize
+        initSocket();
+        loadSftpConfig();
+        loadToggleStates();
+    </script>
+</body>
+</html>
