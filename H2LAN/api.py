@@ -28,6 +28,7 @@ from auth import (
     DISCORD_ENGINE_REDIRECT_URI, DISCORD_WEB_REDIRECT_URI,
 )
 from matchmaking import MatchmakingEngine, QueuePlayer, balance_teams
+from proxmox import ProxmoxClient, ProxmoxError
 from db import init_db, get_connection, users, playlists, matches, match_players
 
 import sqlalchemy as sa
@@ -70,6 +71,7 @@ def fetch_emblem_urls(discord_ids: list) -> dict:
 app = FastAPI(title="H2LAN Server")
 
 engine = MatchmakingEngine()
+proxmox = ProxmoxClient()
 ws_connections: Set[WebSocket] = set()
 engine_connections: Dict[str, "EngineConnection"] = {}
 ws_user_info: Dict[WebSocket, dict] = {}  # authenticated WS -> {discord_id, username, emblem_url}
@@ -103,8 +105,48 @@ class EngineConnection:
 @app.on_event("startup")
 async def startup():
     init_db()
+    engine.set_match_ready_callback(on_match_ready)
     asyncio.create_task(periodic_broadcast())
     asyncio.create_task(halocaster_ws_client())
+
+
+async def on_match_ready(series):
+    """Called when matchmaking pops or a private match starts.
+    Provisions a Proxmox LXC container to host the game server."""
+    if not proxmox.configured:
+        log.warning("[Proxmox] Not configured — skipping container provisioning")
+        series.status = "ready"
+        await broadcast_full_state()
+        return
+
+    series.status = "provisioning"
+    await broadcast_full_state()
+
+    try:
+        result = await proxmox.provision_game_server(
+            series.series_id, match_label=series.series_label
+        )
+        series.container_vmid = result["vmid"]
+        series.container_ip = result["ip"]
+        series.status = "ready"
+        log.info(f"[Match] Server ready for {series.series_id}: "
+                 f"VMID={result['vmid']} IP={result['ip']}")
+
+        # Notify matched players' engines with the server IP
+        all_players = series.red_team + series.blue_team
+        for discord_id in all_players:
+            await send_to_engine(discord_id, {
+                "type": "match_server",
+                "series_id": series.series_id,
+                "server_ip": series.container_ip,
+                "team": "RED" if discord_id in series.red_team else "BLUE",
+            })
+
+    except ProxmoxError as e:
+        log.error(f"[Match] Failed to provision server: {e}")
+        series.status = "error"
+
+    await broadcast_full_state()
 
 
 async def halocaster_ws_client():
@@ -832,6 +874,91 @@ async def private_match_leave(request: Request):
         return {"ok": True}
 
     return {"ok": False, "error": "Not in any lobby"}
+
+
+@app.post("/api/private-match/start")
+async def private_match_start(request: Request):
+    """Host starts the private match - provisions a game server container."""
+    token = request.cookies.get("session")
+    if not token:
+        raise HTTPException(401, "Not logged in")
+    payload = verify_session_token(token)
+    if not payload:
+        raise HTTPException(401, "Invalid session")
+
+    discord_id = payload["sub"]
+    body = await request.json()
+    lobby_id = body.get("lobby_id", "")
+    playlist = body.get("playlist", "Head to Head")
+
+    lobby = private_lobbies.get(lobby_id)
+    if not lobby:
+        return {"ok": False, "error": "Lobby not found"}
+    if lobby["host_id"] != discord_id:
+        return {"ok": False, "error": "Only the host can start the match"}
+    if len(lobby["players"]) < 2:
+        return {"ok": False, "error": "Need at least 2 players"}
+
+    # Build QueuePlayer list from lobby players
+    lobby_players = []
+    with get_connection() as conn:
+        for p in lobby["players"]:
+            row = conn.execute(
+                sa.select(users).where(users.c.discord_id == p["user_id"])
+            ).fetchone()
+            mmr = row.mmr if row else 500
+            lobby_players.append(QueuePlayer(
+                user_id=p["user_id"],
+                username=p["username"],
+                mmr=mmr,
+                emblem_url=p.get("emblem_url", ""),
+            ))
+
+    # Create the match (triggers on_match_ready -> container provisioning)
+    series = engine.create_private_match(playlist, lobby_players)
+
+    # Remove the lobby now that the match is starting
+    del private_lobbies[lobby_id]
+    await broadcast_full_state()
+
+    return {"ok": True, "series": series.to_dict()}
+
+
+# --- Proxmox game server management ---
+
+@app.get("/api/game-servers")
+async def get_game_servers():
+    """Get status of all game server containers."""
+    if not proxmox.configured:
+        return {"configured": False, "servers": []}
+    try:
+        servers = await proxmox.get_game_servers_status()
+        return {"configured": True, "servers": servers}
+    except ProxmoxError as e:
+        return {"configured": True, "error": str(e), "servers": []}
+
+
+@app.post("/api/game-servers/teardown")
+async def teardown_game_server(request: Request):
+    """Tear down a game server container after match ends."""
+    body = await request.json()
+    series_id = body.get("series_id", "")
+
+    series = engine.get_series(series_id)
+    if not series:
+        return {"ok": False, "error": "Series not found"}
+    if not series.container_vmid:
+        return {"ok": False, "error": "No container associated with this series"}
+
+    try:
+        await proxmox.teardown_game_server(series.container_vmid)
+        series.container_vmid = None
+        series.container_ip = ""
+        series.status = "finished"
+        await broadcast_full_state()
+        return {"ok": True}
+    except ProxmoxError as e:
+        return {"ok": False, "error": str(e)}
 
 
 @app.get("/api/engines")
