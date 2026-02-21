@@ -307,13 +307,21 @@ def build_online_users_list():
         if did in seen2:
             continue
         seen2.add(did)
+        ping = info.get("ping", 0)
+        ec = engine_connections.get(did)
+        if ec:
+            # Always read ping from the live engine state, not the stale
+            # ws_user_info copy which resets to 0 when the browser WS reconnects.
+            conn_info = (ec.state.get("connection") or {}) if ec.state else {}
+            raw_ping = conn_info.get("ping", 0)
+            if isinstance(raw_ping, int) and raw_ping > 0:
+                ping = min(raw_ping, 9999)
         entry = {
             "discord_id": did,
             "username": info["username"],
             "emblem_url": emblems.get(did, ""),
-            "ping": info.get("ping", 0),
+            "ping": ping,
         }
-        ec = engine_connections.get(did)
         if ec:
             entry["engine"] = True
             entry["state"] = ec.state
