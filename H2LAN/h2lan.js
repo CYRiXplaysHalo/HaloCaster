@@ -877,10 +877,12 @@
             if (d.ok) {
                 myLobbyId = d.lobby_id;
                 renderPrivateMatch();
-            } else if (d.error) {
-                alert(d.error);
+            } else {
+                alert(d.error || d.detail || "Failed to create lobby");
             }
-        }).catch(function(err) { console.error("createPrivateMatch error:", err); });
+        }).catch(function() {
+            alert("Failed to create lobby");
+        });
     }
 
     function joinPrivateLobby(lobbyId, password) {
@@ -892,10 +894,12 @@
             if (d.ok) {
                 myLobbyId = lobbyId;
                 renderPrivateMatch();
-            } else if (d.error) {
-                alert(d.error);
+            } else {
+                alert(d.error || d.detail || "Failed to join lobby");
             }
-        }).catch(function(err) { console.error("joinPrivateLobby error:", err); });
+        }).catch(function() {
+            alert("Failed to join lobby");
+        });
     }
 
     function leavePrivateLobby() {
@@ -907,8 +911,12 @@
             if (d.ok) {
                 myLobbyId = null;
                 renderPrivateMatch();
+            } else {
+                alert(d.error || d.detail || "Failed to leave lobby");
             }
-        }).catch(function(err) { console.error("leavePrivateLobby error:", err); });
+        }).catch(function() {
+            alert("Failed to leave lobby");
+        });
     }
 
     function renderPrivateMatch() {
@@ -938,7 +946,7 @@
         if (!myLobbyId) {
             html += '<div class="h2lan-mm-pw">';
             html += '<input type="text" id="h2lan-pm-password" placeholder="Set password">';
-            html += '<button class="h2lan-mm-create" id="h2lan-pm-create">CREATE</button>';
+            html += '<button type="button" class="h2lan-mm-create" id="h2lan-pm-create">CREATE</button>';
             html += '</div>';
         }
 
@@ -962,14 +970,14 @@
                     html += '</div>';
                 }
                 if (isHost) {
-                    html += '<button class="h2lan-pm-leave" data-lobby="' + esc(lb.id) + '">CLOSE LOBBY</button>';
+                    html += '<button type="button" class="h2lan-pm-leave" data-lobby="' + esc(lb.id) + '">CLOSE LOBBY</button>';
                 } else {
-                    html += '<button class="h2lan-pm-leave" data-lobby="' + esc(lb.id) + '">LEAVE LOBBY</button>';
+                    html += '<button type="button" class="h2lan-pm-leave" data-lobby="' + esc(lb.id) + '">LEAVE LOBBY</button>';
                 }
             } else if (!myLobbyId) {
                 html += '<div class="h2lan-lobby-pw">';
                 html += '<input type="text" placeholder="Password" data-lobby="' + esc(lb.id) + '">';
-                html += '<button data-lobby="' + esc(lb.id) + '">JOIN</button>';
+                html += '<button type="button" data-lobby="' + esc(lb.id) + '">JOIN</button>';
                 html += '</div>';
             }
             html += '</div>';
@@ -1000,6 +1008,7 @@
         var pmCreate = document.getElementById("h2lan-pm-create");
         if (pmCreate) {
             pmCreate.addEventListener("click", function(e) {
+                e.preventDefault();
                 e.stopPropagation();
                 var pw = document.getElementById("h2lan-pm-password");
                 var password = pw ? pw.value.trim() : "";
