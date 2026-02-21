@@ -183,8 +183,17 @@
         ".h2lan-mm-create { padding:5px 12px; border-radius:4px; border:1px solid rgba(0,217,255,0.3); background:rgba(0,217,255,0.1); color:var(--primary-color); font-family:'Orbitron',sans-serif; font-size:9px; font-weight:500; letter-spacing:1px; cursor:pointer; transition:all 0.2s; white-space:nowrap; }" +
         ".h2lan-mm-create:hover { background:rgba(0,217,255,0.25); }" +
         ".h2lan-lobby { border:1px solid var(--border-color); border-radius:4px; padding:6px 8px; margin-top:6px; background:rgba(255,255,255,0.02); }" +
-        ".h2lan-lobby-host { font-family:'Orbitron',sans-serif; font-size:9px; color:var(--text-secondary); letter-spacing:0.5px; display:flex; align-items:center; gap:6px; }" +
+        ".h2lan-lobby-host { font-family:'Orbitron',sans-serif; font-size:9px; color:var(--text-secondary); letter-spacing:0.5px; display:flex; align-items:center; gap:6px; cursor:pointer; }" +
+        ".h2lan-lobby-host:hover { color:var(--text-primary); }" +
         ".h2lan-lobby-host .h2lan-mm-badge { margin-left:auto; }" +
+        ".h2lan-lobby-host .h2lan-lobby-chevron { font-size:8px; color:var(--text-muted); transition:transform 0.2s; display:inline-block; flex:none; }" +
+        ".h2lan-lobby-host .h2lan-lobby-chevron.open { transform:rotate(0deg); }" +
+        ".h2lan-lobby-host .h2lan-lobby-chevron.closed { transform:rotate(-90deg); }" +
+        ".h2lan-lobby-players { margin-top:4px; }" +
+        ".h2lan-lobby-players.collapsed { display:none; }" +
+        ".h2lan-lobby-emblems { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }" +
+        ".h2lan-lobby-emblems.hidden { display:none; }" +
+        ".h2lan-lobby-emblems img { width:22px; height:22px; border-radius:3px; border:1px solid var(--border-color); }" +
         ".h2lan-lobby-lock { font-size:10px; }" +
         ".h2lan-lobby-pw { display:flex; gap:6px; margin-top:4px; }" +
         ".h2lan-lobby-pw input { flex:1; background:var(--background-dark); border:1px solid var(--border-color); border-radius:4px; color:var(--text-primary); font-family:'Overpass',sans-serif; font-size:10px; padding:4px 6px; outline:none; }" +
@@ -338,6 +347,7 @@
     var mmExpanded = null;
     var privateLobbies = [];
     var myLobbyId = null;  // lobby ID if we're in one
+    var lobbyPlayersExpanded = {};  // lobby_id -> true/false
 
     // --- Toggle ---
     document.getElementById("h2lan-toggle").addEventListener("click", function() {
@@ -935,12 +945,22 @@
             var lb = privateLobbies[li];
             var isMyLobby = (myLobbyId === lb.id);
             var isHost = (user && lb.host_id === user.discord_id);
+            // Default to expanded if no preference set
+            if (lobbyPlayersExpanded[lb.id] === undefined) lobbyPlayersExpanded[lb.id] = true;
+            var expanded = lobbyPlayersExpanded[lb.id];
+
             html += '<div class="h2lan-lobby">';
-            html += '<div class="h2lan-lobby-host">';
+
+            // Clickable header with chevron
+            html += '<div class="h2lan-lobby-host" data-lobby-toggle="' + esc(lb.id) + '">';
+            html += '<span class="h2lan-lobby-chevron ' + (expanded ? 'open' : 'closed') + '">&#9660;</span>';
             html += esc(lb.host_name) + "'s Lobby";
             html += '<span class="h2lan-mm-badge">' + lb.players.length + '</span>';
             html += '</div>';
+
             if (isMyLobby) {
+                // Expanded: full player rows in a column
+                html += '<div class="h2lan-lobby-players' + (expanded ? '' : ' collapsed') + '">';
                 for (var lp = 0; lp < lb.players.length; lp++) {
                     var lpl = lb.players[lp];
                     var lemb = getEmblemForId(lpl.user_id);
@@ -952,6 +972,16 @@
                 html += '<div class="h2lan-pm-actions">';
                 html += '<button type="button" class="h2lan-pm-leave" data-lobby="' + esc(lb.id) + '">LEAVE</button>';
                 html += '<button type="button" class="h2lan-pm-destroy" data-lobby="' + esc(lb.id) + '">DESTROY</button>';
+                html += '</div>';
+                html += '</div>';
+
+                // Collapsed: just emblems in a row
+                html += '<div class="h2lan-lobby-emblems' + (expanded ? ' hidden' : '') + '">';
+                for (var le = 0; le < lb.players.length; le++) {
+                    var lpe = lb.players[le];
+                    var leme = getEmblemForId(lpe.user_id);
+                    html += '<img src="' + esc(leme) + '" title="' + esc(lpe.username) + '">';
+                }
                 html += '</div>';
             } else if (!myLobbyId) {
                 html += '<div class="h2lan-lobby-pw">';
@@ -981,6 +1011,17 @@
                 if (savedLobbyPw[rlid].value) newLobbyPwInputs[rlpi].value = savedLobbyPw[rlid].value;
                 if (savedLobbyPw[rlid].focused) newLobbyPwInputs[rlpi].focus();
             }
+        }
+
+        // Bind lobby header toggle (expand/collapse players)
+        var lobbyToggles = el.querySelectorAll(".h2lan-lobby-host[data-lobby-toggle]");
+        for (var lt = 0; lt < lobbyToggles.length; lt++) {
+            lobbyToggles[lt].addEventListener("click", function(e) {
+                e.stopPropagation();
+                var lid = this.getAttribute("data-lobby-toggle");
+                lobbyPlayersExpanded[lid] = !lobbyPlayersExpanded[lid];
+                renderPrivateMatch();
+            });
         }
 
         // Bind create button
