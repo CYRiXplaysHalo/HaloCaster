@@ -1250,7 +1250,10 @@ class HaloCaster:
             # Parse session info
             session_data = data[1]
             try:
-                stats.name = session_data[:32].decode('utf-16-le').split('\x00')[0]
+                raw_name = session_data[:32].decode('utf-16-le').split('\x00')[0]
+                # Only accept printable ASCII (valid gamertags)
+                if raw_name and all(0x20 <= ord(c) < 0x7F for c in raw_name):
+                    stats.name = raw_name
             except:
                 stats.name = ""
 
@@ -1261,7 +1264,10 @@ class HaloCaster:
                                (player_index * GAME_STATE_PLAYER_STRIDE) +
                                GameStatePlayerOffsets.PLAYER_NAME)
                     name_bytes = self.mem.read(gs_addr, 32)
-                    stats.name = name_bytes.decode('utf-16-le').split('\x00')[0]
+                    fallback = name_bytes.decode('utf-16-le').split('\x00')[0]
+                    # Only accept printable ASCII (valid gamertags)
+                    if fallback and all(0x20 <= ord(c) < 0x7F for c in fallback):
+                        stats.name = fallback
                 except:
                     pass
 
@@ -1308,7 +1314,7 @@ class HaloCaster:
             try:
                 lobby_data = self.mem.read(lobby_addr, LOBBY_PLAYER_STRIDE)
                 name = lobby_data[:32].decode('utf-16-le').split('\x00')[0]
-                if not name:
+                if not name or not all(0x20 <= ord(c) < 0x7F for c in name):
                     continue
 
                 stats = PlayerStats(index=i)
