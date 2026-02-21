@@ -17,7 +17,7 @@ from .stats import GameState
 from .offsets import LifeCycle, Team
 from .config import Config
 from .sftp import SFTPUploader
-from .virtual_controllers import VirtualControllerManager, BotStrafe, KEYBOARD_MAP
+from .virtual_controllers import VirtualControllerManager, BotStrafe, KEYBOARD_MAP, STICK_MIN, STICK_MAX
 
 
 class HaloCasterWeb:
@@ -472,6 +472,37 @@ class HaloCasterWeb:
                 state_dict = self.hc.current_state.to_dict()
                 state_dict['connected'] = self.hc.connected
                 emit('state', state_dict)
+
+        @self.socketio.on('key_event')
+        def handle_key_event(data):
+            """Map keyboard key to virtual controller action."""
+            key = data.get('key', '')
+            pressed = data.get('pressed', False)
+            mapping = KEYBOARD_MAP.get(key)
+            if not mapping or not self._vpad_manager.available:
+                return
+            pad_index, action = mapping
+            pad = self._vpad_manager.pad(pad_index)
+            if not pad:
+                return
+            if action == 'a':
+                if pressed:
+                    pad.hold_a(True)
+                else:
+                    pad.hold_a(False)
+            elif action == 'up':
+                pad.set_left_stick(y=STICK_MIN if pressed else 0)
+            elif action == 'down':
+                pad.set_left_stick(y=STICK_MAX if pressed else 0)
+            elif action == 'left':
+                pad.set_left_stick(x=STICK_MIN if pressed else 0)
+            elif action == 'right':
+                pad.set_left_stick(x=STICK_MAX if pressed else 0)
+            elif action == 'rt':
+                if pressed:
+                    pad.trigger_pull()
+                else:
+                    pad.trigger_release()
 
     def _kill_xemu(self):
         """Kill running xemu process and clean up state"""

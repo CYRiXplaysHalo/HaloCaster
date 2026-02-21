@@ -496,6 +496,33 @@
             });
         }
 
+        // Bot Pad keyboard controls
+        const BOT_KEYS = new Set([
+            'z','r','f','c','v','e',
+            't','y','h','g','j','u',
+            'i','o','l','k','p',
+            '1','2','3','4','5','6'
+        ]);
+        const heldKeys = new Set();
+
+        document.addEventListener('keydown', (e) => {
+            const key = e.key === ';' ? 'semicolon' : e.key.toLowerCase();
+            if (!BOT_KEYS.has(e.key.toLowerCase()) && e.key !== ';') return;
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+            if (heldKeys.has(key)) return;
+            heldKeys.add(key);
+            e.preventDefault();
+            if (socket) socket.emit('key_event', {key: key, pressed: true});
+        });
+
+        document.addEventListener('keyup', (e) => {
+            const key = e.key === ';' ? 'semicolon' : e.key.toLowerCase();
+            if (!heldKeys.has(key)) return;
+            heldKeys.delete(key);
+            e.preventDefault();
+            if (socket) socket.emit('key_event', {key: key, pressed: false});
+        });
+
         function updateUI(state) {
             // Update connection status based on actual xemu connection
             const indicator = document.getElementById('statusIndicator');
