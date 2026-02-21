@@ -30,6 +30,7 @@ class Config:
         'snapshot_enabled': 'True',
         'warmup_mode': 'False',
         'bot_strafe': 'False',
+        'default_iso': '/root/xemu-files/H2 (MP ONLY).iso',
     }
 
     def __init__(self, config_path: str = './config/config.json'):
@@ -170,4 +171,13 @@ class Config:
     @bot_strafe.setter
     def bot_strafe(self, value: bool):
         self._config['bot_strafe'] = 'True' if value else 'False'
+        self._save()
+
+    @property
+    def default_iso(self) -> str:
+        return self._config.get('default_iso', '/root/xemu-files/H2 (MP ONLY).iso')
+
+    @default_iso.setter
+    def default_iso(self, value: str):
+        self._config['default_iso'] = value
         self._save()

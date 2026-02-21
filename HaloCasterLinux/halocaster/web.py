@@ -39,7 +39,7 @@ class HaloCasterWeb:
         # xemu process management
         self.xemu_proc: Optional[subprocess.Popen] = None
         self.xemu_path = '/opt/squashfs-root/usr/bin/xemu'
-        self.default_iso = '/root/xemu-files/H2 (MP ONLY).iso'
+        self.default_iso = self.config.default_iso
         self.qmp_port = 4444
 
         # For theater mode - store game history
@@ -178,6 +178,11 @@ class HaloCasterWeb:
 
             if iso_path and not os.path.exists(iso_path):
                 return jsonify({'success': False, 'error': f'ISO not found: {iso_path}'})
+
+            # Persist the last-used ISO so it survives restarts
+            if iso_path:
+                self.default_iso = iso_path
+                self.config.default_iso = iso_path
 
             cmd = [self.xemu_path, '-qmp', f'tcp:0.0.0.0:{self.qmp_port},server,nowait']
             if iso_path:
