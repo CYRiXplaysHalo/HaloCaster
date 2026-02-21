@@ -71,7 +71,8 @@
         "#h2lan-toggle .dot { width:8px; height:8px; border-radius:50%; background:var(--text-muted); transition:background 0.3s; }" +
         "#h2lan-toggle .dot.online { background:#2ecc71; box-shadow:0 0 6px rgba(46,204,113,0.6); }" +
         // Dropdown
-        "#h2lan-dropdown { display:none; background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; margin-top:6px; min-width:280px; max-height:70vh; overflow-y:auto; box-shadow:0 4px 20px rgba(0,0,0,0.5); }" +
+        "#h2lan-dropdown { display:none; background:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; margin-top:6px; min-width:420px; max-height:70vh; overflow-y:auto; box-shadow:0 4px 20px rgba(0,0,0,0.5); scrollbar-width:none; -ms-overflow-style:none; }" +
+        "#h2lan-dropdown::-webkit-scrollbar { display:none; }" +
         "#h2lan-dropdown.open { display:block; }" +
         ".h2lan-section { padding:12px 16px; border-bottom:1px solid var(--border-color); }" +
         ".h2lan-section:last-child { border-bottom:none; }" +
