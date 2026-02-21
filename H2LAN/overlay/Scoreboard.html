@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&display=swap');
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Overpass', 'Arial', sans-serif;
+            background-color: transparent;
+            color: white;
+        }
+
+        body.chromakey { background-color: #00FF00; }
+
+        #scoreboard-container { width: 340px; }
+        #scoreboard-container.no-data { display: none; }
+
+        .team-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 4px 10px;
+            font-size: 18px;
+            font-weight: 600;
+            text-shadow: 1px 1px 0 black, -1px -1px 0 black, 1px -1px 0 black, -1px 1px 0 black;
+        }
+
+        .team-header.red { background-color: #C54245; }
+        .team-header.blue { background-color: #4169A8; }
+        .team-gap { height: 6px; }
+
+        .players-section { display: flex; flex-direction: column; }
+
+        .player-row {
+            display: flex;
+            align-items: center;
+            padding: 2px 6px;
+            font-size: 14px;
+            text-shadow: 1px 1px 0 black, -1px -1px 0 black, 1px -1px 0 black, -1px 1px 0 black;
+        }
+
+        .player-row.red { background-color: #C54245; }
+        .player-row.blue { background-color: #4169A8; }
+
+        .player-name {
+            flex: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .player-stats { display: flex; gap: 2px; font-size: 13px; }
+        .stat-label { opacity: 0.7; }
+        .stat-value { min-width: 12px; text-align: right; }
+
+        #game-selector {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 8px 12px;
+            border-radius: 4px;
+            z-index: 1000;
+        }
+
+        #game-selector label { margin-right: 8px; font-size: 14px; }
+
+        #game-selector select {
+            background: #333;
+            color: white;
+            border: 1px solid #555;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        body.chromakey #game-selector { display: none; }
+
+        #instructions {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 12px 16px;
+            border-radius: 6px;
+            font-size: 12px;
+            max-width: 320px;
+            line-height: 1.5;
+        }
+
+        #instructions h3 { margin: 0 0 8px 0; font-size: 14px; color: #4488FF; }
+        #instructions code { background: #333; padding: 2px 6px; border-radius: 3px; font-family: monospace; }
+        #instructions ul { margin: 8px 0; padding-left: 18px; }
+        #instructions li { margin: 4px 0; }
+
+        body.chromakey #instructions { display: none; }
+    </style>
+</head>
+<body>
+    <div id="game-selector">
+        <label>Game:</label>
+        <select id="game-select"><option value="">No games</option></select>
+    </div>
+
+    <div id="instructions">
+        <h3>OBS Overlay Setup</h3>
+        <p>Use the dropdown above to find your game.</p>
+        <p><b>For OBS Browser Source:</b></p>
+        <ul>
+            <li>Auto first game: <code>?chromakey</code></li>
+            <li>Specific slot: <code>?game=1&chromakey</code></li>
+        </ul>
+    </div>
+
+    <div id="scoreboard-container" class="no-data">
+        <div class="team-header red" id="red-header" style="display:none">
+            <span id="red-name">Red Team</span>
+            <span id="red-score">0</span>
+        </div>
+        <div id="red-players" class="players-section"></div>
+        <div class="team-gap" id="team-gap" style="display:none"></div>
+        <div class="team-header blue" id="blue-header" style="display:none">
+            <span id="blue-name">Blue Team</span>
+            <span id="blue-score">0</span>
+        </div>
+        <div id="blue-players" class="players-section"></div>
+    </div>
+
+    <script>
+        var params = new URLSearchParams(window.location.search);
+        if (params.has('chromakey')) document.body.classList.add('chromakey');
+
+        var selectedGame = params.get('game') || '';
+        var allServers = {};
+
+        var gameSelect = document.getElementById('game-select');
+        gameSelect.addEventListener('change', function() {
+            selectedGame = this.value;
+            render();
+        });
+
+        function connectWS() {
+            var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            var ws = new WebSocket(proto + '//' + location.host + '/ws/');
+
+            ws.onmessage = function(e) {
+                var msg = JSON.parse(e.data);
+                if (msg.event === 'state' && msg.data && msg.data.halocaster) {
+                    allServers = msg.data.halocaster.servers || {};
+                    updateSelector();
+                    render();
+                }
+            };
+
+            ws.onclose = function() { setTimeout(connectWS, 3000); };
+            ws.onerror = function() { try { ws.close(); } catch(e) {} };
+        }
+
+        function updateSelector() {
+            var prev = gameSelect.value;
+            var ids = Object.keys(allServers).sort();
+            var activeIds = ids.filter(function(sid) {
+                var s = allServers[sid];
+                return s.scoreboard && (s.scoreboard.red_team || s.scoreboard.blue_team);
+            });
+
+            gameSelect.innerHTML = '';
+            if (activeIds.length === 0) {
+                gameSelect.innerHTML = '<option value="">No active games</option>';
+                return;
+            }
+
+            activeIds.forEach(function(sid) {
+                var s = allServers[sid];
+                var sb = s.scoreboard || {};
+                var gd = s.game_data || {};
+                var label = (sb.map_name || s.map || gd.map_name || 'Server ' + sid);
+                var players = [];
+                if (sb.red_team) (sb.red_team.players || []).forEach(function(p) { players.push(p.name); });
+                if (sb.blue_team) (sb.blue_team.players || []).forEach(function(p) { players.push(p.name); });
+                if (players.length > 0) label += ' (' + players.slice(0, 4).join(', ') + ')';
+
+                var opt = document.createElement('option');
+                opt.value = sid;
+                opt.textContent = label;
+                gameSelect.appendChild(opt);
+            });
+
+            if (selectedGame && allServers[selectedGame]) {
+                gameSelect.value = selectedGame;
+            } else if (prev && allServers[prev]) {
+                gameSelect.value = prev;
+                selectedGame = prev;
+            } else if (activeIds.length > 0) {
+                selectedGame = activeIds[0];
+                gameSelect.value = selectedGame;
+            }
+        }
+
+        function render() {
+            var container = document.getElementById('scoreboard-container');
+            var server = allServers[selectedGame];
+            if (!server || !server.scoreboard) {
+                container.classList.add('no-data');
+                return;
+            }
+
+            var sb = server.scoreboard;
+            var red = sb.red_team || { players: [], score: 0 };
+            var blue = sb.blue_team || { players: [], score: 0 };
+            var redPlayers = (red.players || []).filter(function(p) { return p.name && p.name !== 'Unknown' && p.name.trim() !== ''; });
+            var bluePlayers = (blue.players || []).filter(function(p) { return p.name && p.name !== 'Unknown' && p.name.trim() !== ''; });
+
+            if (redPlayers.length === 0 && bluePlayers.length === 0) {
+                container.classList.add('no-data');
+                return;
+            }
+
+            container.classList.remove('no-data');
+
+            var redHeader = document.getElementById('red-header');
+            var blueHeader = document.getElementById('blue-header');
+            var teamGap = document.getElementById('team-gap');
+
+            redHeader.style.display = redPlayers.length > 0 ? 'flex' : 'none';
+            blueHeader.style.display = bluePlayers.length > 0 ? 'flex' : 'none';
+            teamGap.style.display = (redPlayers.length > 0 && bluePlayers.length > 0) ? 'block' : 'none';
+
+            if (redPlayers.length > 0) {
+                document.getElementById('red-name').textContent = 'Red Team';
+                document.getElementById('red-score').textContent = red.score || 0;
+            }
+            if (bluePlayers.length > 0) {
+                document.getElementById('blue-name').textContent = 'Blue Team';
+                document.getElementById('blue-score').textContent = blue.score || 0;
+            }
+
+            redPlayers.sort(function(a, b) { return (b.kills || 0) - (a.kills || 0); });
+            bluePlayers.sort(function(a, b) { return (b.kills || 0) - (a.kills || 0); });
+
+            document.getElementById('red-players').innerHTML = renderPlayers(redPlayers, 'red');
+            document.getElementById('blue-players').innerHTML = renderPlayers(bluePlayers, 'blue');
+        }
+
+        function renderPlayers(players, team) {
+            var html = '';
+            players.forEach(function(p) {
+                html += '<div class="player-row ' + team + '">';
+                html += '<span class="player-name">' + esc(p.name) + '</span>';
+                html += '<span class="player-stats">';
+                html += '<span class="stat-label">K</span><span class="stat-value">' + (p.kills || 0) + '</span> ';
+                html += '<span class="stat-label">D</span><span class="stat-value">' + (p.deaths || 0) + '</span> ';
+                html += '<span class="stat-label">A</span><span class="stat-value">' + (p.assists || 0) + '</span>';
+                html += '</span></div>';
+            });
+            return html;
+        }
+
+        function esc(s) {
+            if (!s) return '';
+            var d = document.createElement('div');
+            d.textContent = s;
+            return d.innerHTML;
+        }
+
+        connectWS();
+    </script>
+</body>
+</html>

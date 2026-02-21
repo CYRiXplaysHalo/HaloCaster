@@ -3879,6 +3879,55 @@ header {
     letter-spacing: 1px;
 }
 
+.profile-pvp-section {
+    margin-top: 30px;
+}
+
+.profile-pvp-section h2 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.1rem;
+    letter-spacing: 2px;
+    margin-bottom: 15px;
+}
+
+.profile-pvp-search {
+    justify-content: flex-start;
+    padding: 0;
+    margin-bottom: 20px;
+}
+
+.profile-pvp-search .pvp-search-box {
+    max-width: 400px;
+}
+
+#profilePvpComparison .comparison-container {
+    background: var(--background-medium);
+    border: 1px solid rgba(168, 212, 255, 0.2);
+    border-radius: 8px;
+    padding: 30px;
+}
+
+#profilePvpComparison .comparison-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    padding-bottom: 15px;
+    border-bottom: 1px solid rgba(168, 212, 255, 0.2);
+}
+
+#profilePvpComparison .player-header {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+#profilePvpComparison .player-header-name {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 24px;
+    color: var(--text-primary);
+}
+
 .profile-games-section {
     margin-top: 30px;
 }

@@ -15,7 +15,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@300;400;600;700&family=Orbitron:wght@400;500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
     <link rel="stylesheet" href="styles.css">
-    <link rel="stylesheet" href="live.css">
 </head>
 <body>
     <div class="container">
@@ -54,29 +53,11 @@
 
         <div id="statsArea" style="display:none;">
             <div class="main-tab-navigation">
-                <button class="main-tab-btn" id="btn-main-live" onclick="switchMainTab('live')">Live<span id="liveMatchCount" class="live-badge" style="display:none;"></span></button>
                 <button class="main-tab-btn active" id="btn-main-gamehistory" onclick="switchMainTab('gamehistory')">Game History</button>
                 <button class="main-tab-btn" id="btn-main-leaderboard" onclick="switchMainTab('leaderboard')">Leaderboard</button>
                 <button class="main-tab-btn" id="btn-main-tournaments" onclick="switchMainTab('tournaments')">Tournaments</button>
-                <button class="main-tab-btn" id="btn-main-pvp" onclick="switchMainTab('pvp')">PVP</button>
                 <button class="main-tab-btn" id="btn-main-twitch" onclick="switchMainTab('twitch')">Twitch</button>
                 <button class="main-tab-btn" id="btn-main-emblem" onclick="switchMainTab('emblem')">Emblem Generator</button>
-            </div>
-
-            <div id="main-tab-live" class="main-tab-content" style="display: none;">
-                <div class="live-container">
-                    <div class="live-header">
-                        <h2 class="live-title">Live Matches</h2>
-                        <span id="liveStatus" class="live-status">Connecting...</span>
-                    </div>
-                    <div id="liveServers" class="live-servers">
-                        <div class="live-empty">No active matches</div>
-                    </div>
-                    <div class="live-killfeed-section">
-                        <h3 class="live-killfeed-title">Kill Feed</h3>
-                        <div id="liveKillfeed" class="live-killfeed"></div>
-                    </div>
-                </div>
             </div>
 
             <div id="main-tab-gamehistory" class="main-tab-content" style="display: block;">
@@ -124,23 +105,6 @@
                 <div class="tournaments-container">
                     <h2 class="tournaments-title">Tournaments</h2>
                     <div id="tournamentsList" class="tournaments-list"></div>
-                </div>
-            </div>
-
-            <div id="main-tab-pvp" class="main-tab-content" style="display: none;">
-                <div id="pvpContainer">
-                    <div class="pvp-search-section">
-                        <div class="pvp-search-box">
-                            <input type="text" id="pvpPlayer1" class="search-input" placeholder="Player 1...">
-                            <div id="pvpResults1" class="search-results"></div>
-                        </div>
-                        <div class="pvp-vs">VS</div>
-                        <div class="pvp-search-box">
-                            <input type="text" id="pvpPlayer2" class="search-input" placeholder="Player 2...">
-                            <div id="pvpResults2" class="search-results"></div>
-                        </div>
-                    </div>
-                    <div id="pvpComparisonContent"></div>
                 </div>
             </div>
 
@@ -355,6 +319,17 @@
                 </div>
                 <div id="profileOverallStats" class="profile-overall-stats"></div>
             </div>
+            <div class="profile-pvp-section" id="profilePvpSection">
+                <h2>Compare</h2>
+                <div class="pvp-search-section profile-pvp-search">
+                    <div class="pvp-search-box">
+                        <input type="text" id="profilePvpOpponent" class="search-input" placeholder="Search opponent to compare..." autocomplete="off">
+                        <div id="profilePvpResults" class="search-results"></div>
+                    </div>
+                </div>
+                <div id="profilePvpComparison"></div>
+            </div>
+
             <div class="profile-games-section">
                 <div class="profile-games-header">
                     <h2>Recent Games</h2>
@@ -398,7 +373,6 @@
     <div class="version-number">v1.2.2</div>
 
     <script src="script.js"></script>
-    <script src="live.js"></script>
     <script src="emblem.js"></script>
     <script>document.write('<script src="h2lan.js?v=' + Date.now() + '"><\/script>');</script>
 </body>

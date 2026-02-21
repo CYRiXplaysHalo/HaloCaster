@@ -2084,12 +2084,10 @@ function switchMainTab(tabName, updateHash = true) {
 // Map tab names to URL paths
 function getHashNameForTab(tabName) {
     const tabToHash = {
-        'live': 'live',
         'games': 'games',
         'leaderboard': 'leaderboard',
         'tournaments': 'tournaments',
         'twitch': 'twitch',
-        'pvp': 'pvp',
         'emblem': 'emblem'
     };
     return tabToHash[tabName] || null;
@@ -2098,13 +2096,11 @@ function getHashNameForTab(tabName) {
 // Map URL paths to tab names
 function getTabNameFromHash(hash) {
     const hashToTab = {
-        'live': 'live',
         'games': 'gamehistory',
         'gamehistory': 'gamehistory',
         'leaderboard': 'leaderboard',
         'tournaments': 'tournaments',
         'twitch': 'twitch',
-        'pvp': 'pvp',
         'emblem': 'emblem'
     };
     return hashToTab[hash] || null;
@@ -3833,21 +3829,13 @@ function initializeSearch() {
         console.log('[SEARCH] Secondary search box initialized');
     }
     
-    // Setup PVP search boxes
-    const pvpPlayer1 = document.getElementById('pvpPlayer1');
-    const pvpResults1 = document.getElementById('pvpResults1');
-    const pvpPlayer2 = document.getElementById('pvpPlayer2');
-    const pvpResults2 = document.getElementById('pvpResults2');
-    
-    if (pvpPlayer1 && pvpResults1) {
-        setupPvpSearchBox(pvpPlayer1, pvpResults1, 1);
-        console.log('[SEARCH] PVP Player 1 search initialized');
+    // Setup Profile PVP search box
+    const profilePvpInput = document.getElementById('profilePvpOpponent');
+    const profilePvpResults = document.getElementById('profilePvpResults');
+    if (profilePvpInput && profilePvpResults) {
+        setupProfilePvpSearch(profilePvpInput, profilePvpResults);
     }
-    if (pvpPlayer2 && pvpResults2) {
-        setupPvpSearchBox(pvpPlayer2, pvpResults2, 2);
-        console.log('[SEARCH] PVP Player 2 search initialized');
-    }
-    
+
     // Close dropdowns when clicking outside
     document.addEventListener('click', function(e) {
         if (!searchInput.contains(e.target) && !searchResults.contains(e.target)) {
@@ -3856,18 +3844,15 @@ function initializeSearch() {
         if (searchInput2 && searchResults2 && !searchInput2.contains(e.target) && !searchResults2.contains(e.target)) {
             searchResults2.classList.remove('active');
         }
-        if (pvpResults1 && pvpPlayer1 && !pvpPlayer1.contains(e.target) && !pvpResults1.contains(e.target)) {
-            pvpResults1.classList.remove('active');
-        }
-        if (pvpResults2 && pvpPlayer2 && !pvpPlayer2.contains(e.target) && !pvpResults2.contains(e.target)) {
-            pvpResults2.classList.remove('active');
+        if (profilePvpResults && profilePvpInput && !profilePvpInput.contains(e.target) && !profilePvpResults.contains(e.target)) {
+            profilePvpResults.classList.remove('active');
         }
     });
     
     console.log('[SEARCH] Search initialization complete!');
 }
 
-function setupPvpSearchBox(inputElement, resultsElement, playerNum) {
+function setupProfilePvpSearch(inputElement, resultsElement) {
     inputElement.addEventListener('input', function(e) {
         const query = e.target.value.toLowerCase().trim();
 
@@ -3876,7 +3861,6 @@ function setupPvpSearchBox(inputElement, resultsElement, playerNum) {
             return;
         }
 
-        // Check if games data is loaded
         if (!gamesData || gamesData.length === 0) {
             resultsElement.innerHTML = '<div class="search-result-item">Loading game data...</div>';
             resultsElement.classList.add('active');
@@ -3886,7 +3870,6 @@ function setupPvpSearchBox(inputElement, resultsElement, playerNum) {
         const results = [];
         const playerMatches = new Map();
 
-        // Search in-game names from gamesData
         gamesData.forEach(game => {
             game.players.forEach(player => {
                 if (player.name.toLowerCase().includes(query)) {
@@ -3896,32 +3879,26 @@ function setupPvpSearchBox(inputElement, resultsElement, playerNum) {
             });
         });
 
-        // Also search by discord names and in_game_names in rankstatsData
         Object.entries(rankstatsData).forEach(([discordId, data]) => {
-            // Skip players without MAC linked
             if (data.mac_linked === false) return;
-
             const discordName = data.discord_name || '';
             const displayName = data.display_name || discordName || 'No MAC Linked';
             const inGameNamesArr = data.in_game_names || [];
-
-            // Search matches discord_name or any in_game_names entry
             const matchesDiscord = discordName.toLowerCase().includes(query);
             const matchesInGame = inGameNamesArr.some(n => n.toLowerCase().includes(query));
             if (matchesDiscord || matchesInGame) {
                 const profileNames = discordIdToProfileNames[discordId] || [];
-                if (profileNames.length > 0) {
-                    profileNames.forEach(profileName => {
-                        if (!playerMatches.has(profileName)) {
-                            // Use display_name (server nickname) - NEVER display in-game names
-                            playerMatches.set(profileName, { profileName: profileName, discordName: displayName });
-                        }
-                    });
-                }
+                profileNames.forEach(profileName => {
+                    if (!playerMatches.has(profileName)) {
+                        playerMatches.set(profileName, { profileName: profileName, discordName: displayName });
+                    }
+                });
             }
         });
 
+        // Exclude the current profile player from results
         playerMatches.forEach(({ profileName, discordName }) => {
+            if (profileName === currentProfilePlayer) return;
             const playerStats = calculatePlayerSearchStats(profileName);
             results.push({
                 type: 'player',
@@ -3931,75 +3908,50 @@ function setupPvpSearchBox(inputElement, resultsElement, playerNum) {
             });
         });
 
-        displayPvpSearchResults(results, resultsElement, playerNum);
-    });
-}
+        if (results.length === 0) {
+            resultsElement.innerHTML = '<div class="search-result-item">No players found</div>';
+            resultsElement.classList.add('active');
+            return;
+        }
 
-function displayPvpSearchResults(results, resultsElement, playerNum) {
-    if (results.length === 0) {
-        resultsElement.innerHTML = '<div class="search-result-item">No players found</div>';
+        let html = '';
+        results.slice(0, 10).forEach(result => {
+            html += `<div class="search-result-item" onclick="selectProfilePvpOpponent('${escapeHtml(result.name)}')">`;
+            html += `<div class="search-result-name">${result.displayName || result.name}</div>`;
+            html += `<div class="search-result-meta">${result.meta}</div>`;
+            html += `</div>`;
+        });
+
+        resultsElement.innerHTML = html;
         resultsElement.classList.add('active');
-        return;
-    }
-
-    let html = '';
-    results.slice(0, 10).forEach(result => {
-        html += `<div class="search-result-item" onclick="selectPvpPlayer(${playerNum}, '${escapeHtml(result.name)}')">`;
-        html += `<div class="search-result-name">${result.displayName || result.name}</div>`;
-        html += `<div class="search-result-meta">${result.meta}</div>`;
-        html += `</div>`;
     });
-
-    resultsElement.innerHTML = html;
-    resultsElement.classList.add('active');
 }
 
-function selectPvpPlayer(playerNum, playerName) {
-    const inputElement = document.getElementById(`pvpPlayer${playerNum}`);
-    const resultsElement = document.getElementById(`pvpResults${playerNum}`);
-    
-    inputElement.value = playerName;
+function selectProfilePvpOpponent(opponentName) {
+    const inputElement = document.getElementById('profilePvpOpponent');
+    const resultsElement = document.getElementById('profilePvpResults');
+    const container = document.getElementById('profilePvpComparison');
+
+    inputElement.value = getDisplayNameForProfile(opponentName);
     resultsElement.classList.remove('active');
-    
-    // Check if both players are selected
-    const player1 = document.getElementById('pvpPlayer1').value.trim();
-    const player2 = document.getElementById('pvpPlayer2').value.trim();
-    
-    if (player1 && player2 && player1 !== player2) {
-        renderPvpComparison(player1, player2);
-    }
-}
 
-function renderPvpComparison(player1Name, player2Name) {
-    const container = document.getElementById('pvpComparisonContent');
+    if (!currentProfilePlayer || !opponentName || currentProfilePlayer === opponentName) return;
     if (!container) return;
-    
-    const stats1 = calculatePlayerStats(player1Name);
-    const stats2 = calculatePlayerStats(player2Name);
-    const h2h = calculateHeadToHead(player1Name, player2Name);
-    
+
+    const stats1 = calculatePlayerStats(currentProfilePlayer);
+    const stats2 = calculatePlayerStats(opponentName);
+    const h2h = calculateHeadToHead(currentProfilePlayer, opponentName);
+
     let html = '<div class="comparison-container">';
-    
-    // Header with player names
+
     html += '<div class="comparison-header">';
-    html += `<div class="player-header">${getPlayerRankIcon(player1Name, 'normal')}<span class="player-header-name">${getDisplayNameForProfile(player1Name)}</span></div>`;
+    html += `<div class="player-header">${getPlayerRankIcon(currentProfilePlayer, 'normal')}<span class="player-header-name">${getDisplayNameForProfile(currentProfilePlayer)}</span></div>`;
     html += '<div class="pvp-vs">VS</div>';
-    html += `<div class="player-header">${getPlayerRankIcon(player2Name, 'normal')}<span class="player-header-name">${getDisplayNameForProfile(player2Name)}</span></div>`;
+    html += `<div class="player-header">${getPlayerRankIcon(opponentName, 'normal')}<span class="player-header-name">${getDisplayNameForProfile(opponentName)}</span></div>`;
     html += '</div>';
-    
-    // Head to Head section
-    if (h2h.gamesPlayed > 0) {
-        html += '<div class="h2h-section">';
-        html += `<div class="h2h-title">Head-to-Head: ${h2h.gamesPlayed} Games Together</div>`;
-        html += '<div class="h2h-stats">';
-        html += `<span class="h2h-stat">Kills when matched: ${h2h.player1Kills} vs ${h2h.player2Kills}</span>`;
-        html += '</div>';
-        html += '</div>';
-    }
-    
-    // Comparison table
-    html += renderComparisonStats(player1Name, stats1, player2Name, stats2, h2h);
-    
+
+    html += renderComparisonStats(currentProfilePlayer, stats1, opponentName, stats2, h2h);
+
     html += '</div>';
     container.innerHTML = html;
 }
@@ -7588,6 +7540,12 @@ function openPlayerProfile(playerName) {
 
     // Populate filter dropdowns
     populateProfileFilters();
+
+    // Reset PVP comparison
+    const pvpInput = document.getElementById('profilePvpOpponent');
+    const pvpComparison = document.getElementById('profilePvpComparison');
+    if (pvpInput) pvpInput.value = '';
+    if (pvpComparison) pvpComparison.innerHTML = '';
 
     // Render games list
     renderProfileGames(currentProfileGames);

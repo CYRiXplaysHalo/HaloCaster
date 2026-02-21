@@ -189,7 +189,43 @@
         ".h2lan-voice-row .vname, .h2lan-engine .ename { cursor:pointer; }" +
         ".h2lan-voice-row .vname:hover, .h2lan-engine .ename:hover { color:var(--primary-color); }" +
         ".h2lan-voice-row .vname.user-muted, .h2lan-engine .ename.user-muted { color:var(--team-red); text-decoration:line-through; }" +
-        ".h2lan-voice-row .vname.self-muted { color:var(--team-red); }";
+        ".h2lan-voice-row .vname.self-muted { color:var(--team-red); }" +
+        // Live Matches
+        ".h2lan-live-badge { background:var(--team-red); color:#fff; font-family:'Orbitron',sans-serif; font-size:8px; font-weight:700; padding:1px 5px; border-radius:8px; margin-left:6px; animation:h2lan-pulse 2s ease-in-out infinite; }" +
+        "@keyframes h2lan-pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }" +
+        ".h2lan-live-card { background:rgba(0,0,0,0.2); border:1px solid var(--border-color); border-radius:6px; margin-bottom:8px; overflow:hidden; }" +
+        ".h2lan-live-card:last-child { margin-bottom:0; }" +
+        ".h2lan-live-hdr { display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-bottom:1px solid var(--border-color); background:rgba(0,217,255,0.04); }" +
+        ".h2lan-live-map { font-family:'Orbitron',sans-serif; font-size:11px; font-weight:700; letter-spacing:1px; color:var(--text-primary); }" +
+        ".h2lan-live-gt { font-size:10px; color:var(--primary-color); padding:1px 6px; border:1px solid rgba(0,217,255,0.25); border-radius:3px; font-family:'Overpass',sans-serif; }" +
+        ".h2lan-live-meta { display:flex; align-items:center; gap:8px; }" +
+        ".h2lan-live-players { font-size:10px; color:var(--text-muted); }" +
+        ".h2lan-live-lc { font-family:'Orbitron',sans-serif; font-size:8px; letter-spacing:1px; color:#2ecc71; padding:1px 5px; border:1px solid rgba(46,204,113,0.3); border-radius:3px; }" +
+        ".h2lan-live-sb { display:grid; grid-template-columns:1fr 1fr; }" +
+        ".h2lan-live-team { padding:8px 10px; }" +
+        ".h2lan-live-team-red { border-right:1px solid var(--border-color); }" +
+        ".h2lan-live-th { display:flex; justify-content:space-between; align-items:center; padding-bottom:4px; margin-bottom:4px; }" +
+        ".h2lan-live-team-red .h2lan-live-th { border-bottom:1px solid rgba(220,20,60,0.25); }" +
+        ".h2lan-live-team-blue .h2lan-live-th { border-bottom:1px solid rgba(0,100,255,0.25); }" +
+        ".h2lan-live-tn { font-family:'Orbitron',sans-serif; font-size:9px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; }" +
+        ".h2lan-live-team-red .h2lan-live-tn { color:var(--team-red); }" +
+        ".h2lan-live-team-blue .h2lan-live-tn { color:#4a9eff; }" +
+        ".h2lan-live-ts { font-family:'Orbitron',sans-serif; font-size:16px; font-weight:900; }" +
+        ".h2lan-live-team-red .h2lan-live-ts { color:var(--team-red); }" +
+        ".h2lan-live-team-blue .h2lan-live-ts { color:#4a9eff; }" +
+        ".h2lan-live-ph { display:grid; grid-template-columns:1fr 28px 28px 28px 36px; gap:2px; padding:2px 0; font-family:'Orbitron',sans-serif; font-size:7px; font-weight:500; letter-spacing:0.5px; color:var(--text-muted); text-transform:uppercase; }" +
+        ".h2lan-live-pr { display:grid; grid-template-columns:1fr 28px 28px 28px 36px; gap:2px; padding:3px 0; font-size:11px; border-bottom:1px solid rgba(168,212,255,0.04); }" +
+        ".h2lan-live-pr:last-child { border-bottom:none; }" +
+        ".h2lan-live-pn { color:var(--text-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }" +
+        ".h2lan-live-ps { text-align:center; color:var(--text-secondary); font-family:'Share Tech Mono',monospace; font-size:11px; }" +
+        ".h2lan-live-kd { color:var(--primary-color); }" +
+        ".h2lan-live-kf { padding:6px 10px; border-top:1px solid var(--border-color); background:rgba(0,0,0,0.15); }" +
+        ".h2lan-live-ke { display:flex; align-items:center; gap:5px; padding:2px 0; font-size:11px; }" +
+        ".h2lan-live-kn { font-weight:600; }" +
+        ".h2lan-live-kr { color:var(--team-red); }" +
+        ".h2lan-live-kb { color:#4a9eff; }" +
+        ".h2lan-live-kw { color:var(--text-muted); font-family:'Share Tech Mono',monospace; font-size:9px; }" +
+        ".h2lan-live-empty { color:var(--text-muted); font-style:italic; font-size:11px; text-align:center; padding:8px 0; }";
     document.head.appendChild(css);
 
     // --- Inject HTML ---
@@ -220,6 +256,10 @@
             '<div class="h2lan-section" id="h2lan-mm-section" style="display:none">' +
                 '<div class="h2lan-section-title"><span>Matchmaking</span></div>' +
                 '<div id="h2lan-mm-content"></div>' +
+            '</div>' +
+            '<div class="h2lan-section" id="h2lan-live-section" style="display:none">' +
+                '<div class="h2lan-section-title collapsible" id="h2lan-live-toggle"><span>Live Matches<span id="h2lan-live-count"></span></span><span class="h2lan-chevron" id="h2lan-live-chevron">&#9660;</span></div>' +
+                '<div id="h2lan-live-content"></div>' +
             '</div>' +
         '</div>';
     document.body.insertBefore(widget, document.body.firstChild);
@@ -278,6 +318,10 @@
 
     // Collapsible sections
     var enginesOpen = true;
+    var liveOpen = true;
+
+    // Live matches
+    var halocasterData = null;
 
     // Matchmaking
     var queues = {};
@@ -327,6 +371,12 @@
         document.getElementById("h2lan-engines-chevron").className = "h2lan-chevron" + (enginesOpen ? "" : " closed");
         var engCount = document.getElementById("h2lan-engines-count");
         if (engCount) engCount.textContent = !enginesOpen && onlineUsers.length > 0 ? " (" + onlineUsers.length + ")" : "";
+    });
+
+    document.getElementById("h2lan-live-toggle").addEventListener("click", function() {
+        liveOpen = !liveOpen;
+        document.getElementById("h2lan-live-content").style.display = liveOpen ? "" : "none";
+        document.getElementById("h2lan-live-chevron").className = "h2lan-chevron" + (liveOpen ? "" : " closed");
     });
 
     window.h2lanVoicePopped = function() { leaveVoice(); };
@@ -578,6 +628,129 @@
         }
     }
 
+    // --- Live Matches ---
+    function renderLiveMatches() {
+        var section = document.getElementById("h2lan-live-section");
+        var container = document.getElementById("h2lan-live-content");
+        var countEl = document.getElementById("h2lan-live-count");
+        if (!section || !container) return;
+
+        if (!halocasterData) {
+            section.style.display = "none";
+            return;
+        }
+
+        var servers = halocasterData.servers || {};
+        var killfeed = halocasterData.killfeed || [];
+        var activeIds = [];
+        for (var sid in servers) {
+            var sv = servers[sid];
+            if (sv.scoreboard && (sv.scoreboard.red_team || sv.scoreboard.blue_team)) {
+                activeIds.push(sid);
+            }
+        }
+
+        if (activeIds.length === 0) {
+            section.style.display = "none";
+            return;
+        }
+
+        section.style.display = "";
+        if (countEl) countEl.textContent = liveOpen ? "" : " (" + activeIds.length + ")";
+
+        var html = "";
+        for (var i = 0; i < activeIds.length; i++) {
+            var s = servers[activeIds[i]];
+            var sb = s.scoreboard || {};
+            var gd = s.game_data || {};
+            var mapName = sb.map_name || s.map || gd.map_name || "Unknown Map";
+            var gameType = sb.game_type || gd.game_type_name || "";
+            var redTeam = sb.red_team || { players: [], score: 0 };
+            var blueTeam = sb.blue_team || { players: [], score: 0 };
+            var totalPlayers = (redTeam.players || []).length + (blueTeam.players || []).length;
+            var lifeCycle = gd.life_cycle_name || "";
+
+            html += '<div class="h2lan-live-card">';
+            html += '<div class="h2lan-live-hdr">';
+            html += '<div><span class="h2lan-live-map">' + esc(mapName) + '</span>';
+            if (gameType) html += ' <span class="h2lan-live-gt">' + esc(gameType) + '</span>';
+            html += '</div>';
+            html += '<div class="h2lan-live-meta">';
+            html += '<span class="h2lan-live-players">' + totalPlayers + 'p</span>';
+            if (lifeCycle) html += '<span class="h2lan-live-lc">' + esc(lifeCycle) + '</span>';
+            html += '</div></div>';
+
+            html += '<div class="h2lan-live-sb">';
+            html += _renderLiveTeam(redTeam, "red");
+            html += _renderLiveTeam(blueTeam, "blue");
+            html += '</div>';
+
+            var sKills = (s.killfeed || []).slice(-3).reverse();
+            if (sKills.length > 0) {
+                html += '<div class="h2lan-live-kf">';
+                for (var k = 0; k < sKills.length; k++) {
+                    html += _renderKillEntry(sKills[k]);
+                }
+                html += '</div>';
+            }
+
+            html += '</div>';
+        }
+
+        container.innerHTML = html;
+    }
+
+    function _renderLiveTeam(team, color) {
+        var players = team.players || [];
+        var score = team.score || 0;
+        if (players.length === 0) return "";
+
+        players.sort(function(a, b) { return (b.kills || 0) - (a.kills || 0); });
+
+        var cls = color === "red" ? "h2lan-live-team h2lan-live-team-red" : "h2lan-live-team h2lan-live-team-blue";
+        var label = color === "red" ? "RED" : "BLUE";
+
+        var html = '<div class="' + cls + '">';
+        html += '<div class="h2lan-live-th">';
+        html += '<span class="h2lan-live-tn">' + label + '</span>';
+        html += '<span class="h2lan-live-ts">' + score + '</span>';
+        html += '</div>';
+
+        html += '<div class="h2lan-live-ph"><span>Player</span><span style="text-align:center">K</span><span style="text-align:center">D</span><span style="text-align:center">A</span><span style="text-align:center">KD</span></div>';
+
+        for (var i = 0; i < players.length; i++) {
+            var p = players[i];
+            var kd = (p.deaths || 0) > 0 ? ((p.kills || 0) / p.deaths).toFixed(1) : (p.kills || 0).toFixed(1);
+            html += '<div class="h2lan-live-pr">';
+            html += '<span class="h2lan-live-pn">' + esc(p.name || "?") + '</span>';
+            html += '<span class="h2lan-live-ps">' + (p.kills || 0) + '</span>';
+            html += '<span class="h2lan-live-ps">' + (p.deaths || 0) + '</span>';
+            html += '<span class="h2lan-live-ps">' + (p.assists || 0) + '</span>';
+            html += '<span class="h2lan-live-ps h2lan-live-kd">' + kd + '</span>';
+            html += '</div>';
+        }
+
+        html += '</div>';
+        return html;
+    }
+
+    function _renderKillEntry(kill) {
+        var killer = kill.killer || "???";
+        var victim = kill.victim || "???";
+        var weapon = kill.weapon || "";
+        var kt = (kill.killer_team || "").toLowerCase();
+        var vt = (kill.victim_team || "").toLowerCase();
+        var kc = (kt === "red" || kt === "0") ? "h2lan-live-kr" : "h2lan-live-kb";
+        var vc = (vt === "red" || vt === "0") ? "h2lan-live-kr" : "h2lan-live-kb";
+
+        var html = '<div class="h2lan-live-ke">';
+        html += '<span class="h2lan-live-kn ' + kc + '">' + esc(killer) + '</span>';
+        html += weapon ? '<span class="h2lan-live-kw">[' + esc(weapon) + ']</span>' : '<span class="h2lan-live-kw">killed</span>';
+        html += '<span class="h2lan-live-kn ' + vc + '">' + esc(victim) + '</span>';
+        html += '</div>';
+        return html;
+    }
+
     // --- WebSocket ---
     function connectWS() {
         var proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -609,8 +782,9 @@
                     privateLobbies = d.private_lobbies;
                     updateMyLobby();
                 }
-                if (d.halocaster && window.updateLiveMatches) {
-                    window.updateLiveMatches(d.halocaster);
+                if (d.halocaster) {
+                    halocasterData = d.halocaster;
+                    renderLiveMatches();
                 }
                 renderMatchmaking();
             }

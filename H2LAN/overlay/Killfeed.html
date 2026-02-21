@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&display=swap');
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Overpass', 'Arial', sans-serif;
+            font-size: 18px;
+            margin: 0;
+            padding: 10px;
+            background-color: transparent;
+            color: white;
+        }
+
+        body.chromakey { background-color: #00FF00; }
+
+        #kill-feed-container {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 4px;
+            position: fixed;
+            top: 10px;
+            right: 10px;
+        }
+
+        .feed-entry {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 8px;
+            animation: slideIn 0.3s ease-out;
+            white-space: nowrap;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateX(100px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        .kill-name {
+            font-weight: bold;
+            text-shadow: 1px 1px 0 black, -1px -1px 0 black, 1px -1px 0 black, -1px 1px 0 black;
+        }
+
+        .kill-red { color: #FF6666; }
+        .kill-blue { color: #6699FF; }
+
+        .kill-weapon {
+            color: #CCCCCC;
+            font-size: 14px;
+            text-shadow: 1px 1px 0 black;
+        }
+
+        #game-selector {
+            position: fixed;
+            bottom: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 8px 12px;
+            border-radius: 4px;
+            z-index: 1000;
+        }
+
+        #game-selector label { margin-right: 8px; font-size: 14px; }
+
+        #game-selector select {
+            background: #333;
+            color: white;
+            border: 1px solid #555;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        body.chromakey #game-selector { display: none; }
+
+        #instructions {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.85);
+            padding: 12px 16px;
+            border-radius: 6px;
+            font-size: 12px;
+            max-width: 320px;
+            line-height: 1.5;
+        }
+
+        #instructions h3 { margin: 0 0 8px 0; font-size: 14px; color: #FF4444; }
+        #instructions code { background: #333; padding: 2px 6px; border-radius: 3px; font-family: monospace; }
+        #instructions ul { margin: 8px 0; padding-left: 18px; }
+        #instructions li { margin: 4px 0; }
+
+        body.chromakey #instructions { display: none; }
+    </style>
+</head>
+<body>
+    <div id="game-selector">
+        <label>Game:</label>
+        <select id="game-select"><option value="">No games</option></select>
+    </div>
+
+    <div id="instructions">
+        <h3>OBS Kill Feed Setup</h3>
+        <p>Use the dropdown to find your game.</p>
+        <p><b>For OBS Browser Source:</b></p>
+        <ul>
+            <li>Auto first game: <code>?chromakey</code></li>
+            <li>Specific slot: <code>?game=1&chromakey</code></li>
+        </ul>
+    </div>
+
+    <div id="kill-feed-container"></div>
+
+    <script>
+        var params = new URLSearchParams(window.location.search);
+        if (params.has('chromakey')) document.body.classList.add('chromakey');
+
+        var selectedGame = params.get('game') || '';
+        var allServers = {};
+        var displayedKills = [];
+        var maxKills = 10;
+        var killTTL = 8000; // kills fade after 8 seconds
+
+        var gameSelect = document.getElementById('game-select');
+        gameSelect.addEventListener('change', function() {
+            selectedGame = this.value;
+            displayedKills = [];
+            render();
+        });
+
+        function connectWS() {
+            var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            var ws = new WebSocket(proto + '//' + location.host + '/ws/');
+
+            ws.onmessage = function(e) {
+                var msg = JSON.parse(e.data);
+                if (msg.event === 'state' && msg.data && msg.data.halocaster) {
+                    var prev = allServers;
+                    allServers = msg.data.halocaster.servers || {};
+                    updateSelector();
+                    detectNewKills(prev);
+                    render();
+                }
+            };
+
+            ws.onclose = function() { setTimeout(connectWS, 3000); };
+            ws.onerror = function() { try { ws.close(); } catch(e) {} };
+        }
+
+        function updateSelector() {
+            var prev = gameSelect.value;
+            var ids = Object.keys(allServers).sort();
+            var activeIds = ids.filter(function(sid) {
+                var s = allServers[sid];
+                return s.scoreboard && (s.scoreboard.red_team || s.scoreboard.blue_team);
+            });
+
+            gameSelect.innerHTML = '';
+            if (activeIds.length === 0) {
+                gameSelect.innerHTML = '<option value="">No active games</option>';
+                return;
+            }
+
+            activeIds.forEach(function(sid) {
+                var s = allServers[sid];
+                var sb = s.scoreboard || {};
+                var gd = s.game_data || {};
+                var label = (sb.map_name || s.map || gd.map_name || 'Server ' + sid);
+                var opt = document.createElement('option');
+                opt.value = sid;
+                opt.textContent = label;
+                gameSelect.appendChild(opt);
+            });
+
+            if (selectedGame && allServers[selectedGame]) {
+                gameSelect.value = selectedGame;
+            } else if (prev && allServers[prev]) {
+                gameSelect.value = prev;
+                selectedGame = prev;
+            } else if (activeIds.length > 0) {
+                selectedGame = activeIds[0];
+                gameSelect.value = selectedGame;
+            }
+        }
+
+        function detectNewKills(prevServers) {
+            if (!selectedGame) return;
+            var server = allServers[selectedGame];
+            var prevServer = prevServers[selectedGame];
+            if (!server) return;
+
+            var newKF = server.killfeed || [];
+            var prevKF = (prevServer && prevServer.killfeed) || [];
+
+            // Find kills that are in new but not in prev (by count difference)
+            if (newKF.length > prevKF.length) {
+                var diff = newKF.slice(prevKF.length);
+                var now = Date.now();
+                diff.forEach(function(kill) {
+                    displayedKills.push({ kill: kill, time: now });
+                });
+            }
+
+            // Trim old kills
+            var cutoff = Date.now() - killTTL;
+            displayedKills = displayedKills.filter(function(d) { return d.time > cutoff; });
+            if (displayedKills.length > maxKills) {
+                displayedKills = displayedKills.slice(-maxKills);
+            }
+        }
+
+        function render() {
+            var container = document.getElementById('kill-feed-container');
+
+            if (displayedKills.length === 0) {
+                container.innerHTML = '';
+                return;
+            }
+
+            var html = '';
+            displayedKills.forEach(function(d) {
+                var k = d.kill;
+                var killer = k.killer || '???';
+                var victim = k.victim || '???';
+                var weapon = k.weapon || '';
+                var kt = (k.killer_team || '').toLowerCase();
+                var vt = (k.victim_team || '').toLowerCase();
+                var kc = (kt === 'red' || kt === '0') ? 'kill-red' : 'kill-blue';
+                var vc = (vt === 'red' || vt === '0') ? 'kill-red' : 'kill-blue';
+
+                html += '<div class="feed-entry">';
+                html += '<span class="kill-name ' + kc + '">' + esc(killer) + '</span>';
+                if (weapon) {
+                    html += '<span class="kill-weapon">[' + esc(weapon) + ']</span>';
+                } else {
+                    html += '<span class="kill-weapon">killed</span>';
+                }
+                html += '<span class="kill-name ' + vc + '">' + esc(victim) + '</span>';
+                html += '</div>';
+            });
+
+            container.innerHTML = html;
+        }
+
+        // Periodically clean up expired kills
+        setInterval(function() {
+            var cutoff = Date.now() - killTTL;
+            var before = displayedKills.length;
+            displayedKills = displayedKills.filter(function(d) { return d.time > cutoff; });
+            if (displayedKills.length !== before) render();
+        }, 1000);
+
+        function esc(s) {
+            if (!s) return '';
+            var d = document.createElement('div');
+            d.textContent = s;
+            return d.innerHTML;
+        }
+
+        connectWS();
+    </script>
+</body>
+</html>
