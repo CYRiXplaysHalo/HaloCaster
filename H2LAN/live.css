@@ -1,0 +1,322 @@
+/* =============================================================================
+   Live Matches - HaloCaster Integration
+   ============================================================================= */
+
+.live-badge {
+    background: var(--team-red);
+    color: #fff;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 10px;
+    margin-left: 6px;
+    animation: live-pulse 2s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+.live-container {
+    padding: 20px 0;
+}
+
+.live-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 24px;
+}
+
+.live-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.2rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: var(--primary-color);
+}
+
+.live-status {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--text-muted);
+}
+
+.live-status-active {
+    color: #2ecc71;
+}
+
+.live-servers {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.live-empty {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-muted);
+    font-size: 14px;
+    border: 1px dashed var(--border-color);
+    border-radius: 8px;
+}
+
+.live-server-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.live-server-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border-color);
+    background: rgba(0, 217, 255, 0.05);
+}
+
+.live-server-info {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.live-map-name {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--text-primary);
+}
+
+.live-game-type {
+    font-family: 'Overpass', sans-serif;
+    font-size: 13px;
+    color: var(--primary-color);
+    padding: 2px 8px;
+    border: 1px solid rgba(0, 217, 255, 0.3);
+    border-radius: 4px;
+}
+
+.live-server-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.live-duration {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 14px;
+    color: var(--text-primary);
+}
+
+.live-player-count {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.live-lifecycle {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: #2ecc71;
+    padding: 2px 8px;
+    border: 1px solid rgba(46, 204, 113, 0.3);
+    border-radius: 4px;
+}
+
+/* Scoreboard */
+.live-scoreboard {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+}
+
+.live-team {
+    padding: 12px 16px;
+}
+
+.live-team-red {
+    border-right: 1px solid var(--border-color);
+}
+
+.live-team-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.live-team-red .live-team-header {
+    border-bottom-color: rgba(220, 20, 60, 0.3);
+}
+
+.live-team-blue .live-team-header {
+    border-bottom-color: rgba(0, 100, 255, 0.3);
+}
+
+.live-team-name {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
+
+.live-team-red .live-team-name {
+    color: var(--team-red);
+}
+
+.live-team-blue .live-team-name {
+    color: #4a9eff;
+}
+
+.live-team-score {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.4rem;
+    font-weight: 900;
+}
+
+.live-team-red .live-team-score {
+    color: var(--team-red);
+}
+
+.live-team-blue .live-team-score {
+    color: #4a9eff;
+}
+
+.live-player-header {
+    display: grid;
+    grid-template-columns: 1fr 40px 40px 40px 50px;
+    gap: 4px;
+    padding: 4px 0;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+}
+
+.live-player-row {
+    display: grid;
+    grid-template-columns: 1fr 40px 40px 40px 50px;
+    gap: 4px;
+    padding: 5px 0;
+    font-size: 13px;
+    border-bottom: 1px solid rgba(168, 212, 255, 0.05);
+}
+
+.live-player-row:last-child {
+    border-bottom: none;
+}
+
+.live-col-name {
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.live-col-stat {
+    text-align: center;
+    color: var(--text-secondary);
+    font-family: 'Share Tech Mono', monospace;
+}
+
+.live-kd {
+    color: var(--primary-color);
+}
+
+/* Per-server killfeed */
+.live-server-killfeed {
+    padding: 8px 16px;
+    border-top: 1px solid var(--border-color);
+    background: rgba(0, 0, 0, 0.2);
+}
+
+/* Global killfeed section */
+.live-killfeed-section {
+    margin-top: 30px;
+}
+
+.live-killfeed-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: var(--primary-color);
+    margin-bottom: 12px;
+}
+
+.live-killfeed {
+    background: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 12px 16px;
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.live-killfeed-empty {
+    text-align: center;
+    padding: 20px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.live-kill-entry {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+    font-size: 13px;
+    border-bottom: 1px solid rgba(168, 212, 255, 0.05);
+}
+
+.live-kill-entry:last-child {
+    border-bottom: none;
+}
+
+.live-kill-name {
+    font-weight: 600;
+}
+
+.live-kill-red {
+    color: var(--team-red);
+}
+
+.live-kill-blue {
+    color: #4a9eff;
+}
+
+.live-kill-weapon {
+    color: var(--text-muted);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .live-scoreboard {
+        grid-template-columns: 1fr;
+    }
+
+    .live-team-red {
+        border-right: none;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .live-server-header {
+        flex-direction: column;
+        gap: 8px;
+        align-items: flex-start;
+    }
+}
