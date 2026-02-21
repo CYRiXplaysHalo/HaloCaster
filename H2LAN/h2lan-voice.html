@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>H2LAN Voice Lounge</title>
+<meta property="og:title" content="H2LAN Voice Lounge - Spartan Lounge">
+<meta property="og:description" content="Halo 2 LAN Stats & Game History">
+<meta property="og:image" content="https://spartanlounge.gg/SpartanLoungeSquare.png">
+<meta property="og:url" content="https://spartanlounge.gg/h2lan-voice.html">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://spartanlounge.gg/SpartanLoungeSquare.png">
+<link rel="icon" type="image/x-icon" href="/SpartanLoungeLogo.ico">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@300;400;600&family=Orbitron:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+    --card-bg: #151b2b;
+    --border-color: rgba(168, 212, 255, 0.3);
+    --primary-color: #00d9ff;
+    --background-dark: #0a0e17;
+    --background-light: #1a2235;
+    --text-primary: #e8f4f8;
+    --text-secondary: #8b95a8;
+    --text-muted: #6b7280;
+    --team-red: #ff4444;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+    background: var(--background-dark);
+    color: var(--text-primary);
+    font-family: 'Overpass', sans-serif;
+    font-size: 13px;
+    padding: 12px;
+    min-height: 100vh;
+    user-select: none;
+}
+.header {
+    display: flex;
+    align-items: center;
+    margin-bottom: 10px;
+}
+.header h1 {
+    flex: 1;
+    color: var(--primary-color);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
+.header .gear {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 16px;
+    padding: 2px 4px;
+    transition: color 0.2s;
+}
+.header .gear:hover { color: var(--primary-color); }
+#participants { margin-bottom: 10px; }
+.row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+}
+.row img {
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    object-fit: contain;
+}
+.vname {
+    flex: 1;
+    font-family: 'Overpass', sans-serif;
+    letter-spacing: 0.5px;
+    transition: color 0.15s;
+}
+.vname.speaking { color: #2ecc71; }
+.vname.self-muted { color: var(--team-red); }
+.vmuted { color: var(--text-muted); font-size: 10px; }
+.empty { color: var(--text-muted); font-style: italic; font-size: 12px; }
+.btns { display: flex; gap: 6px; margin-bottom: 8px; }
+.btn {
+    flex: 1;
+    padding: 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.btn.mute { background: var(--card-bg); color: var(--text-secondary); border-color: var(--border-color); }
+.btn.mute:hover { border-color: var(--primary-color); }
+.btn.mute.active { background: rgba(231,76,60,0.15); color: #e74c3c; border-color: rgba(231,76,60,0.3); }
+.btn.leave { background: rgba(231,76,60,0.15); color: #e74c3c; border-color: rgba(231,76,60,0.3); }
+.btn.leave:hover { background: rgba(231,76,60,0.25); }
+#settings { display: none; }
+#settings.open { display: block; }
+.device-row { margin-top: 6px; }
+.device-row label {
+    color: var(--text-muted);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 8px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    display: block;
+    margin-bottom: 2px;
+}
+.device-row select {
+    width: 100%;
+    background: var(--background-dark);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    color: var(--text-primary);
+    font-family: 'Overpass', sans-serif;
+    font-size: 11px;
+    padding: 4px 6px;
+    outline: none;
+}
+.device-row select:focus { border-color: var(--primary-color); }
+#status {
+    color: var(--text-muted);
+    font-size: 10px;
+    font-family: 'Orbitron', sans-serif;
+    letter-spacing: 1px;
+    text-align: center;
+    margin-top: 8px;
+}
+</style>
+</head>
+<body>
+<div class="header">
+    <h1>Voice Lounge</h1>
+    <button class="gear" id="gear-btn" title="Settings">&#9881;</button>
+</div>
+<div id="participants"></div>
+<div class="btns">
+    <button class="btn mute" id="mute-btn">MUTE</button>
+    <button class="btn leave" id="leave-btn">LEAVE</button>
+</div>
+<div id="settings">
+    <div class="device-row">
+        <label>Mic</label>
+        <select id="mic-select"></select>
+    </div>
+    <div class="device-row" id="spk-row">
+        <label>Speaker</label>
+        <select id="spk-select"></select>
+    </div>
+</div>
+<div id="status">Connecting...</div>
+
+<script>
+(function() {
+    "use strict";
+
+    var DEFAULT_EMBLEM = "/emblems/P10-S0-EP0-ES1-EF0-EB0-ET0.png";
+    var voiceWs = null;
+    var localStream = null;
+    var localAnalyser = null;
+    var myDiscordId = null;
+    var peerConnections = {};
+    var voiceParticipants = [];
+    var muted = false;
+    var remoteAnalysers = {};
+    var speakingState = {};
+    var speakingRAF = null;
+    var rtcConfig = {iceServers: [{urls: "stun:stun.l.google.com:19302"}]};
+
+    function esc(s) {
+        if (!s) return "";
+        var d = document.createElement("div");
+        d.textContent = s;
+        return d.innerHTML;
+    }
+
+    function parseEmblemUrl(input) {
+        if (!input) return "";
+        if (input.indexOf("/emblems/") === 0) return input;
+        var qIdx = input.indexOf("?");
+        if (qIdx !== -1) {
+            var qs = input.substring(qIdx + 1);
+            var params = {};
+            qs.split("&").forEach(function(pair) {
+                var kv = pair.split("=");
+                if (kv.length === 2) params[kv[0]] = kv[1];
+            });
+            if (params.P !== undefined) {
+                return "/emblems/P" + params.P + "-S" + (params.S||0) + "-EP" + (params.EP||0) + "-ES" + (params.ES||0) + "-EF" + (params.EF||0) + "-EB" + (params.EB||0) + "-ET" + (params.ET||0) + ".png";
+            }
+        }
+        var m = input.match(/P(\d+)-S(\d+)-EP(\d+)-ES(\d+)-EF(\d+)-EB(\d+)-ET(\d+)/);
+        if (m) return "/emblems/" + m[0] + ".png";
+        return "";
+    }
+
+    function getEmblem(vp) {
+        if (vp.emblem_url) {
+            var p = parseEmblemUrl(vp.emblem_url);
+            if (p) return p;
+        }
+        return DEFAULT_EMBLEM;
+    }
+
+    // --- Settings toggle ---
+    document.getElementById("gear-btn").addEventListener("click", function() {
+        var el = document.getElementById("settings");
+        el.className = el.className === "open" ? "" : "open";
+    });
+
+    // --- UI ---
+    function renderParticipants() {
+        var el = document.getElementById("participants");
+        if (voiceParticipants.length === 0) {
+            el.innerHTML = '<div class="empty">Lounge is empty</div>';
+            return;
+        }
+        var html = "";
+        for (var i = 0; i < voiceParticipants.length; i++) {
+            var vp = voiceParticipants[i];
+            var isSpeaking = !vp.muted && speakingState[vp.discord_id];
+            var emblem = getEmblem(vp);
+            var nameCls = "vname";
+            if (vp.muted) nameCls += " self-muted";
+            else if (isSpeaking) nameCls += " speaking";
+            html += '<div class="row">';
+            html += '<img src="' + esc(emblem) + '">';
+            html += '<span class="' + nameCls + '">' + esc(vp.username) + '</span>';
+            html += '</div>';
+        }
+        el.innerHTML = html;
+    }
+
+    document.getElementById("mute-btn").addEventListener("click", function() {
+        muted = !muted;
+        if (localStream) {
+            localStream.getAudioTracks().forEach(function(t) { t.enabled = !muted; });
+        }
+        if (voiceWs && voiceWs.readyState === WebSocket.OPEN) {
+            voiceWs.send(JSON.stringify({type: "mute", muted: muted}));
+        }
+        this.textContent = muted ? "UNMUTE" : "MUTE";
+        this.className = "btn mute" + (muted ? " active" : "");
+    });
+
+    document.getElementById("leave-btn").addEventListener("click", function() {
+        cleanup();
+        window.close();
+    });
+
+    document.getElementById("mic-select").addEventListener("change", function() {
+        switchMic(this.value);
+    });
+
+    document.getElementById("spk-select").addEventListener("change", function() {
+        var audios = document.querySelectorAll("audio");
+        for (var i = 0; i < audios.length; i++) {
+            if (audios[i].setSinkId) audios[i].setSinkId(this.value).catch(function(){});
+        }
+    });
+
+    // --- Devices ---
+    function populateDevices() {
+        navigator.mediaDevices.enumerateDevices().then(function(devices) {
+            var micSel = document.getElementById("mic-select");
+            var spkSel = document.getElementById("spk-select");
+            micSel.innerHTML = "";
+            spkSel.innerHTML = "";
+            var mc = 0, sc = 0;
+            for (var i = 0; i < devices.length; i++) {
+                var d = devices[i];
+                var opt = document.createElement("option");
+                opt.value = d.deviceId;
+                if (d.kind === "audioinput") {
+                    mc++;
+                    opt.textContent = d.label || ("Mic " + mc);
+                    if (localStream) {
+                        var ct = localStream.getAudioTracks()[0];
+                        if (ct && ct.getSettings().deviceId === d.deviceId) opt.selected = true;
+                    }
+                    micSel.appendChild(opt);
+                } else if (d.kind === "audiooutput") {
+                    sc++;
+                    opt.textContent = d.label || ("Speaker " + sc);
+                    spkSel.appendChild(opt);
+                }
+            }
+            if (typeof HTMLMediaElement === "undefined" || !HTMLMediaElement.prototype.setSinkId) {
+                document.getElementById("spk-row").style.display = "none";
+            }
+        }).catch(function(){});
+    }
+
+    function switchMic(deviceId) {
+        navigator.mediaDevices.getUserMedia({audio: {deviceId: {exact: deviceId}}, video: false}).then(function(ns) {
+            if (localStream) localStream.getAudioTracks().forEach(function(t) { t.stop(); });
+            localStream = ns;
+            if (muted) ns.getAudioTracks().forEach(function(t) { t.enabled = false; });
+            var nt = ns.getAudioTracks()[0];
+            for (var pid in peerConnections) {
+                var senders = peerConnections[pid].getSenders();
+                for (var i = 0; i < senders.length; i++) {
+                    if (senders[i].track && senders[i].track.kind === "audio") senders[i].replaceTrack(nt);
+                }
+            }
+        }).catch(function(e) { console.error("Mic switch failed:", e); });
+    }
+
+    // --- Speaking Detection ---
+    function startSpeakingDetection() {
+        function check() {
+            var changed = false;
+            for (var did in remoteAnalysers) {
+                var ra = remoteAnalysers[did];
+                ra.analyser.getByteFrequencyData(ra.dataArray);
+                var sum = 0;
+                for (var i = 0; i < ra.dataArray.length; i++) sum += ra.dataArray[i];
+                var was = speakingState[did];
+                speakingState[did] = (sum / ra.dataArray.length) > 15;
+                if (was !== speakingState[did]) changed = true;
+            }
+            if (localAnalyser && myDiscordId && !muted) {
+                localAnalyser.analyser.getByteFrequencyData(localAnalyser.dataArray);
+                var lsum = 0;
+                for (var j = 0; j < localAnalyser.dataArray.length; j++) lsum += localAnalyser.dataArray[j];
+                var wasLocal = speakingState[myDiscordId];
+                speakingState[myDiscordId] = (lsum / localAnalyser.dataArray.length) > 15;
+                if (wasLocal !== speakingState[myDiscordId]) changed = true;
+            } else if (myDiscordId && muted && speakingState[myDiscordId]) {
+                speakingState[myDiscordId] = false;
+                changed = true;
+            }
+            if (changed) renderParticipants();
+            speakingRAF = requestAnimationFrame(check);
+        }
+        speakingRAF = requestAnimationFrame(check);
+    }
+
+    function setupAnalyser(peerId, stream) {
+        try {
+            var ctx = new (window.AudioContext || window.webkitAudioContext)();
+            var src = ctx.createMediaStreamSource(stream);
+            var an = ctx.createAnalyser();
+            an.fftSize = 256;
+            src.connect(an);
+            remoteAnalysers[peerId] = {analyser: an, dataArray: new Uint8Array(an.frequencyBinCount), ctx: ctx};
+        } catch(e) {}
+    }
+
+    // --- WebRTC ---
+    function createPC(peerId) {
+        var pc = new RTCPeerConnection(rtcConfig);
+        if (localStream) {
+            localStream.getTracks().forEach(function(t) { pc.addTrack(t, localStream); });
+        }
+        pc.ontrack = function(ev) {
+            var stream = ev.streams[0];
+            var audio = document.createElement("audio");
+            audio.srcObject = stream;
+            audio.autoplay = true;
+            audio.id = "audio-" + peerId;
+            var old = document.getElementById(audio.id);
+            if (old) old.remove();
+            document.body.appendChild(audio);
+            var spk = document.getElementById("spk-select");
+            if (spk && spk.value && audio.setSinkId) audio.setSinkId(spk.value).catch(function(){});
+            setupAnalyser(peerId, stream);
+        };
+        pc.onicecandidate = function(ev) {
+            if (ev.candidate && voiceWs && voiceWs.readyState === WebSocket.OPEN) {
+                voiceWs.send(JSON.stringify({type: "ice", target: peerId, candidate: ev.candidate.toJSON()}));
+            }
+        };
+        pc.onconnectionstatechange = function() {
+            if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
+                cleanupPeer(peerId);
+            }
+        };
+        peerConnections[peerId] = pc;
+        return pc;
+    }
+
+    function offer(peerId) {
+        var pc = createPC(peerId);
+        pc.createOffer().then(function(o) { return pc.setLocalDescription(o); }).then(function() {
+            if (voiceWs && voiceWs.readyState === WebSocket.OPEN) {
+                voiceWs.send(JSON.stringify({type: "offer", target: peerId, sdp: pc.localDescription.sdp}));
+            }
+        }).catch(function(e) { console.error("Offer error:", e); });
+    }
+
+    function handleOffer(fromId, sdp) {
+        var pc = createPC(fromId);
+        pc.setRemoteDescription(new RTCSessionDescription({type: "offer", sdp: sdp}))
+            .then(function() { return pc.createAnswer(); })
+            .then(function(a) { return pc.setLocalDescription(a); })
+            .then(function() {
+                if (voiceWs && voiceWs.readyState === WebSocket.OPEN) {
+                    voiceWs.send(JSON.stringify({type: "answer", target: fromId, sdp: pc.localDescription.sdp}));
+                }
+            }).catch(function(e) { console.error("Answer error:", e); });
+    }
+
+    function cleanupPeer(pid) {
+        if (peerConnections[pid]) { try { peerConnections[pid].close(); } catch(e) {} delete peerConnections[pid]; }
+        var a = document.getElementById("audio-" + pid);
+        if (a) a.remove();
+        if (remoteAnalysers[pid]) { try { remoteAnalysers[pid].ctx.close(); } catch(e) {} delete remoteAnalysers[pid]; }
+        delete speakingState[pid];
+    }
+
+    // --- Connect ---
+    function connect() {
+        fetch("/auth/me", {credentials: "same-origin"}).then(function(r) {
+            if (r.ok) return r.json();
+        }).then(function(u) {
+            if (u && u.discord_id) myDiscordId = u.discord_id;
+        }).catch(function(){});
+        navigator.mediaDevices.getUserMedia({audio: true, video: false}).then(function(stream) {
+            localStream = stream;
+            try {
+                var ctx = new (window.AudioContext || window.webkitAudioContext)();
+                var src = ctx.createMediaStreamSource(stream);
+                var an = ctx.createAnalyser();
+                an.fftSize = 256;
+                src.connect(an);
+                localAnalyser = {analyser: an, dataArray: new Uint8Array(an.frequencyBinCount), ctx: ctx};
+            } catch(e) {}
+            document.getElementById("status").textContent = "Joining...";
+            populateDevices();
+            startSpeakingDetection();
+
+            var proto = location.protocol === "https:" ? "wss:" : "ws:";
+            voiceWs = new WebSocket(proto + "//" + location.host + "/ws/voice");
+
+            voiceWs.onopen = function() {
+                document.getElementById("status").textContent = "Connected";
+                setTimeout(function() { document.getElementById("status").textContent = ""; }, 1500);
+            };
+
+            voiceWs.onmessage = function(e) {
+                var msg = JSON.parse(e.data);
+                if (msg.type === "voice_peers") {
+                    for (var i = 0; i < msg.peers.length; i++) offer(msg.peers[i].discord_id);
+                } else if (msg.type === "offer") {
+                    handleOffer(msg.from, msg.sdp);
+                } else if (msg.type === "answer") {
+                    var pc = peerConnections[msg.from];
+                    if (pc) pc.setRemoteDescription(new RTCSessionDescription({type: "answer", sdp: msg.sdp}));
+                } else if (msg.type === "ice") {
+                    var pc2 = peerConnections[msg.from];
+                    if (pc2 && msg.candidate) pc2.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(function(){});
+                } else if (msg.type === "voice_participants") {
+                    voiceParticipants = msg.participants || [];
+                    renderParticipants();
+                }
+            };
+
+            voiceWs.onclose = function() {
+                document.getElementById("status").textContent = "Disconnected";
+            };
+        }).catch(function(err) {
+            document.getElementById("status").textContent = "Mic access denied";
+        });
+    }
+
+    function cleanup() {
+        if (speakingRAF) cancelAnimationFrame(speakingRAF);
+        if (voiceWs) try { voiceWs.close(); } catch(e) {}
+        for (var pid in peerConnections) { try { peerConnections[pid].close(); } catch(e) {} }
+        for (var did in remoteAnalysers) { try { remoteAnalysers[did].ctx.close(); } catch(e) {} }
+        if (localAnalyser) { try { localAnalyser.ctx.close(); } catch(e) {} localAnalyser = null; }
+        if (localStream) localStream.getTracks().forEach(function(t) { t.stop(); });
+    }
+
+    window.addEventListener("beforeunload", cleanup);
+
+    // Notify opener that we popped out
+    if (window.opener && window.opener.h2lanVoicePopped) {
+        window.opener.h2lanVoicePopped();
+    }
+
+    connect();
+})();
+</script>
+</body>
+</html>

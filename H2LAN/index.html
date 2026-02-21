@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to Spartan Lounge!</title>
+    <meta property="og:title" content="Spartan Lounge">
+    <meta property="og:description" content="Halo 2 LAN Stats & Game History">
+    <meta property="og:image" content="https://spartanlounge.gg/SpartanLoungeSquare.png">
+    <meta property="og:url" content="https://spartanlounge.gg">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="https://spartanlounge.gg/SpartanLoungeSquare.png">
+    <link rel="icon" type="image/x-icon" href="SpartanLoungeLogo.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@300;400;600;700&family=Orbitron:wght@400;500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <script src="xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header id="mainHeader">
+            <div class="header-icons">
+                <a href="https://discord.gg/spartanlounge" target="_blank" rel="noopener noreferrer" class="header-icon" title="Join Discord">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 127.14 96.36" fill="currentColor">
+                        <path d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.7,77.7,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z"/>
+                    </svg>
+                </a>
+                <div class="header-icon-dropdown">
+                    <div class="header-icon obs-icon" title="OBS Overlays">
+                        <img src="assets/OBS.png" alt="OBS" style="width: 28px; height: 28px; object-fit: contain;">
+                    </div>
+                    <div class="header-dropdown-menu">
+                        <a href="/overlay/Scoreboard.html" target="_blank" rel="noopener noreferrer">Scoreboard</a>
+                        <a href="/overlay/Killfeed.html" target="_blank" rel="noopener noreferrer">Killfeed</a>
+                    </div>
+                </div>
+            </div>
+            <a href="https://spartanlounge.gg"><img src="SpartanLoungeBanner.png" alt="Spartan Lounge" class="logo" style="cursor: pointer;"></a>
+        </header>
+
+        <div class="search-section">
+            <div class="search-container">
+                <div class="search-box">
+                    <input type="text" id="playerSearch" class="search-input" placeholder="Search players, maps, weapons, medals..." autocomplete="off">
+                    <div id="searchResults" class="search-results"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="loadingArea">
+            <div class="loading-message">[ LOADING GAME STATS ]</div>
+        </div>
+
+        <div id="statsArea" style="display:none;">
+            <div class="main-tab-navigation">
+                <button class="main-tab-btn active" id="btn-main-gamehistory" onclick="switchMainTab('gamehistory')">Game History</button>
+                <button class="main-tab-btn" id="btn-main-leaderboard" onclick="switchMainTab('leaderboard')">Leaderboard</button>
+                <button class="main-tab-btn" id="btn-main-tournaments" onclick="switchMainTab('tournaments')">Tournaments</button>
+                <button class="main-tab-btn" id="btn-main-pvp" onclick="switchMainTab('pvp')">PVP</button>
+                <button class="main-tab-btn" id="btn-main-twitch" onclick="switchMainTab('twitch')">Twitch</button>
+                <button class="main-tab-btn" id="btn-main-emblem" onclick="switchMainTab('emblem')">Emblem Generator</button>
+            </div>
+
+            <div id="main-tab-gamehistory" class="main-tab-content" style="display: block;">
+                <!-- Header with controls -->
+                <div class="games-header-bar">
+                    <h2 class="games-title">Recent Games</h2>
+                    <div class="sort-controls">
+                        <span class="sort-label">Sort by:</span>
+                        <select id="sortBy" class="sort-select" onchange="sortGames()">
+                            <option value="date-desc">Date (Newest)</option>
+                            <option value="date-asc">Date (Oldest)</option>
+                            <option value="map">Map</option>
+                            <option value="gametype">Game Type</option>
+                        </select>
+                        <span class="sort-label">Filter:</span>
+                        <div class="filter-search-box">
+                            <input type="text" id="filterMapInput" class="filter-input" placeholder="All Maps" onfocus="showFilterDropdown('map')" oninput="filterDropdownOptions('map')">
+                            <div id="filterMapDropdown" class="filter-dropdown"></div>
+                        </div>
+                        <div class="filter-search-box">
+                            <input type="text" id="filterGametypeInput" class="filter-input" placeholder="All Game Types" onfocus="showFilterDropdown('gametype')" oninput="filterDropdownOptions('gametype')">
+                            <div id="filterGametypeDropdown" class="filter-dropdown"></div>
+                        </div>
+                        <button class="clear-filters-btn" onclick="clearAllFilters()">CLEAR</button>
+                    </div>
+                </div>
+                <div class="game-list" id="gamesList"></div>
+            </div>
+
+            <div id="main-tab-leaderboard" class="main-tab-content" style="display: none;">
+                <div class="leaderboard-filters">
+                    <label for="playlistFilter">Playlist:</label>
+                    <select id="playlistFilter" class="playlist-filter-select">
+                        <option value="all" selected>All Playlists</option>
+                        <option value="MLG 4v4">MLG 4v4</option>
+                        <option value="Double Team">Double Team</option>
+                        <option value="Head to Head">Head to Head</option>
+                        <option value="Tournaments">Tournaments</option>
+                    </select>
+                </div>
+                <div id="leaderboardContainer"></div>
+            </div>
+
+            <div id="main-tab-tournaments" class="main-tab-content" style="display: none;">
+                <div class="tournaments-container">
+                    <h2 class="tournaments-title">Tournaments</h2>
+                    <div id="tournamentsList" class="tournaments-list"></div>
+                </div>
+            </div>
+
+            <div id="main-tab-pvp" class="main-tab-content" style="display: none;">
+                <div id="pvpContainer">
+                    <div class="pvp-search-section">
+                        <div class="pvp-search-box">
+                            <input type="text" id="pvpPlayer1" class="search-input" placeholder="Player 1...">
+                            <div id="pvpResults1" class="search-results"></div>
+                        </div>
+                        <div class="pvp-vs">VS</div>
+                        <div class="pvp-search-box">
+                            <input type="text" id="pvpPlayer2" class="search-input" placeholder="Player 2...">
+                            <div id="pvpResults2" class="search-results"></div>
+                        </div>
+                    </div>
+                    <div id="pvpComparisonContent"></div>
+                </div>
+            </div>
+
+            <div id="main-tab-twitch" class="main-tab-content" style="display: none;">
+                <div class="twitch-hub-container">
+                    <h2 class="twitch-hub-title">Twitch Hub</h2>
+                    <p class="twitch-hub-subtitle">VODs and Clips from our community</p>
+
+                    <div class="twitch-hub-tabs">
+                        <button class="twitch-hub-tab active" onclick="switchTwitchHubTab('vods')">VODs</button>
+                        <button class="twitch-hub-tab" onclick="switchTwitchHubTab('clips')">Clips</button>
+                    </div>
+
+                    <div id="twitch-hub-vods" class="twitch-hub-content" style="display: block;">
+                        <div class="vod-search-container">
+                            <input type="text" id="vodSearchInput" class="vod-search-input" placeholder="Search by map, gametype, or player..." oninput="filterTwitchVods()">
+                        </div>
+                        <div class="twitch-hub-loading">Loading VODs...</div>
+                        <div id="twitch-vods-grid" class="twitch-hub-grid"></div>
+                    </div>
+
+                    <div id="twitch-hub-clips" class="twitch-hub-content" style="display: none;">
+                        <div class="twitch-hub-loading">Loading Clips...</div>
+                        <div id="twitch-clips-grid" class="twitch-hub-grid"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="main-tab-emblem" class="main-tab-content" style="display: none;">
+                <h2>Emblem Generator</h2>
+                
+                <div class="emblem-layout">
+                    <div class="emblem-preview">
+                        <canvas id="emblemCanvas" width="256" height="256"></canvas>
+
+                        <div class="control-row">
+                            <label>Emblem</label>
+                            <select id="emblemForeground" onchange="updateEmblem()">
+                                <option value="0" selected>Seventh Column</option>
+                                <option value="1">Bullseye</option>
+                                <option value="2">Vortex</option>
+                                <option value="3">Halt</option>
+                                <option value="4">Spartan</option>
+                                <option value="5">Da Bomb</option>
+                                <option value="6">Trinity</option>
+                                <option value="7">Delta</option>
+                                <option value="8">Rampancy</option>
+                                <option value="9">Sergeant</option>
+                                <option value="10">Phoenix</option>
+                                <option value="11">Champion</option>
+                                <option value="12">Jolly Roger</option>
+                                <option value="13">Marathon</option>
+                                <option value="14">Cube</option>
+                                <option value="15">Radioactive</option>
+                                <option value="16">Smiley</option>
+                                <option value="17">Frowney</option>
+                                <option value="18">Spearhead</option>
+                                <option value="19">Sol</option>
+                                <option value="20">Waypoint</option>
+                                <option value="21">Ying Yang</option>
+                                <option value="22">Helmet</option>
+                                <option value="23">Triad</option>
+                                <option value="24">Grunt Symbol</option>
+                                <option value="25">Cleave</option>
+                                <option value="26">Thor</option>
+                                <option value="27">Skull King</option>
+                                <option value="28">Triplicate</option>
+                                <option value="29">Subnova</option>
+                                <option value="30">Flaming Ninja</option>
+                                <option value="31">Double Crescent</option>
+                                <option value="32">Spades</option>
+                                <option value="33">Clubs</option>
+                                <option value="34">Diamonds</option>
+                                <option value="35">Hearts</option>
+                                <option value="36">Wasp</option>
+                                <option value="37">Mark of Shame</option>
+                                <option value="38">Snake</option>
+                                <option value="39">Hawk</option>
+                                <option value="40">Lips</option>
+                                <option value="41">Capsule</option>
+                                <option value="42">Cancel</option>
+                                <option value="43">Gas Mask</option>
+                                <option value="44">Grenade</option>
+                                <option value="45">Tsantsa</option>
+                                <option value="46">Race</option>
+                                <option value="47">Valkyrie</option>
+                                <option value="48">Drone</option>
+                                <option value="49">Grunt</option>
+                                <option value="50">Grunt Head</option>
+                                <option value="51">Brute Head</option>
+                                <option value="52">Runes</option>
+                                <option value="53">Trident</option>
+                                <option value="54">Number 0</option>
+                                <option value="55">Number 1</option>
+                                <option value="56">Number 2</option>
+                                <option value="57">Number 3</option>
+                                <option value="58">Number 4</option>
+                                <option value="59">Number 5</option>
+                                <option value="60">Number 6</option>
+                                <option value="61">Number 7</option>
+                                <option value="62">Number 8</option>
+                                <option value="63">Number 9</option>
+                            </select>
+                        </div>
+
+                        <div class="control-row">
+                            <label>Background</label>
+                            <select id="emblemBackground" onchange="updateEmblem()">
+                                <option value="0" selected>Solid</option>
+                                <option value="1">Vertical Split</option>
+                                <option value="2">Horizontal Split 1</option>
+                                <option value="3">Horizontal Split 2</option>
+                                <option value="4">Vertical Gradient</option>
+                                <option value="5">Horizontal Gradient</option>
+                                <option value="6">Triple Column</option>
+                                <option value="7">Triple Row</option>
+                                <option value="8">Quadrants 1</option>
+                                <option value="9">Quadrants 2</option>
+                                <option value="10">Diagonal Slice</option>
+                                <option value="11">Cleft</option>
+                                <option value="12">X1</option>
+                                <option value="13">X2</option>
+                                <option value="14">Circle</option>
+                                <option value="15">Diamond</option>
+                                <option value="16">Cross</option>
+                                <option value="17">Square</option>
+                                <option value="18">Dual Half-Circle</option>
+                                <option value="19">Triangle</option>
+                                <option value="20">Diagonal Quadrant</option>
+                                <option value="21">Three Quarters</option>
+                                <option value="22">Quarter</option>
+                                <option value="23">Four Rows 1</option>
+                                <option value="24">Four Rows 2</option>
+                                <option value="25">Split Circle</option>
+                                <option value="26">One Third</option>
+                                <option value="27">Two Thirds</option>
+                                <option value="28">Upper Field</option>
+                                <option value="29">Top and Bottom</option>
+                                <option value="30">Center Stripe</option>
+                                <option value="31">Left and Right</option>
+                            </select>
+                        </div>
+
+                        <div class="control-row" style="margin-top: 15px;">
+                            <label class="checkbox-label">
+                                <input type="checkbox" id="emblemToggle" onchange="updateEmblem()">
+                                Toggle Emblem
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="emblem-controls">
+                        <div class="color-section color-section-stacked">
+                            <div class="color-picker-group">
+                                <label>Primary Player Color</label>
+                                <div class="color-picker" id="bgPrimaryPicker" data-target="bgPrimary"></div>
+                                <input type="hidden" id="bgPrimary" value="10">
+                            </div>
+                            <div class="color-picker-group">
+                                <label>Secondary Player Color</label>
+                                <div class="color-picker" id="bgSecondaryPicker" data-target="bgSecondary"></div>
+                                <input type="hidden" id="bgSecondary" value="0">
+                            </div>
+                            <div class="color-picker-group">
+                                <label>Primary Emblem Color</label>
+                                <div class="color-picker" id="emblemPrimaryPicker" data-target="emblemPrimary"></div>
+                                <input type="hidden" id="emblemPrimary" value="0">
+                            </div>
+                            <div class="color-picker-group">
+                                <label>Secondary Emblem Color</label>
+                                <div class="color-picker" id="emblemSecondaryPicker" data-target="emblemSecondary"></div>
+                                <input type="hidden" id="emblemSecondary" value="1">
+                            </div>
+                        </div>
+                        <div style="text-align: center; margin-top: 15px;">
+                            <button class="btn-download" onclick="downloadEmblem()">Download PNG</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Search Results Page -->
+        <div id="searchResultsPage" class="search-results-page" style="display: none;">
+            <div class="search-results-header">
+                <button class="back-btn" onclick="closeSearchResults()">← Back</button>
+                <h2 id="searchResultsTitle"></h2>
+            </div>
+            <div id="searchResultsContent"></div>
+        </div>
+
+        <!-- Player Profile Page -->
+        <div id="playerProfilePage" class="player-profile-page" style="display: none;">
+            <div class="profile-header">
+                <button class="back-btn" onclick="closePlayerProfile()">← Back</button>
+                <div class="profile-player-info">
+                    <div id="profileEmblem" class="profile-emblem"></div>
+                    <div id="profileRankIcon" class="profile-rank"></div>
+                    <h1 id="profilePlayerName" class="profile-name"></h1>
+                    <span id="profileTwitchLink" class="profile-twitch-link"></span>
+                </div>
+            </div>
+            <div class="profile-playlist-ranks-section">
+                <div id="profilePlaylistRanks" class="profile-playlist-ranks"></div>
+            </div>
+            <div class="profile-stats-section">
+                <div class="profile-stats-header">
+                    <label class="custom-games-toggle">
+                        <input type="checkbox" id="profileIncludeCustomGames" onchange="toggleProfileCustomGames()">
+                        <span>Include Custom Games in Stats</span>
+                    </label>
+                </div>
+                <div id="profileOverallStats" class="profile-overall-stats"></div>
+            </div>
+            <div class="profile-games-section">
+                <div class="profile-games-header">
+                    <h2>Recent Games</h2>
+                    <div class="sort-controls">
+                        <span class="sort-label">Sort by:</span>
+                        <select id="profileSortBy" class="sort-select" onchange="sortPlayerGames()">
+                            <option value="date-desc">Date (Newest)</option>
+                            <option value="date-asc">Date (Oldest)</option>
+                            <option value="map">Map</option>
+                            <option value="gametype">Game Type</option>
+                            <option value="score">Score</option>
+                            <option value="kills">Kills</option>
+                        </select>
+                        <span class="sort-label">Filter:</span>
+                        <div class="filter-search-box">
+                            <input type="text" id="profileFilterMapInput" class="filter-input" placeholder="All Maps" onfocus="showFilterDropdown('profileMap')" oninput="filterDropdownOptions('profileMap')">
+                            <div id="profileFilterMapDropdown" class="filter-dropdown"></div>
+                        </div>
+                        <div class="filter-search-box">
+                            <input type="text" id="profileFilterGametypeInput" class="filter-input" placeholder="All Game Types" onfocus="showFilterDropdown('profileGametype')" oninput="filterDropdownOptions('profileGametype')">
+                            <div id="profileFilterGametypeDropdown" class="filter-dropdown"></div>
+                        </div>
+                        <button class="clear-filters-btn" onclick="clearProfileFilters()">Clear</button>
+                    </div>
+                </div>
+                <div id="profileGamesList" class="game-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Player Stats Modal (legacy, keeping for compatibility) -->
+    <div id="playerModal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close" onclick="closePlayerModal()">&times;</span>
+            <div class="modal-header" id="modalPlayerName"></div>
+            <div class="stats-grid" id="modalPlayerStats"></div>
+        </div>
+    </div>
+
+    <!-- Version Number -->
+    <div class="version-number">v1.2.2</div>
+
+    <script src="script.js"></script>
+    <script src="emblem.js"></script>
+    <script>document.write('<script src="h2lan.js?v=' + Date.now() + '"><\/script>');</script>
+</body>
+</html>
