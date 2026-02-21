@@ -999,11 +999,36 @@
                     html += '<img src="' + esc(leme) + '" title="' + esc(lpe.username) + '">';
                 }
                 html += '</div>';
-            } else if (!myLobbyId) {
-                html += '<div class="h2lan-lobby-pw">';
-                html += '<input type="text" placeholder="Password" data-lobby="' + esc(lb.id) + '">';
-                html += '<button type="button" data-lobby="' + esc(lb.id) + '">JOIN</button>';
+            } else {
+                // Not in this lobby — still show players
+                // Expanded: full player rows
+                html += '<div class="h2lan-lobby-players' + (expanded ? '' : ' collapsed') + '">';
+                for (var lp2 = 0; lp2 < lb.players.length; lp2++) {
+                    var lpl2 = lb.players[lp2];
+                    var lemb2 = getEmblemForId(lpl2.user_id);
+                    html += '<div class="h2lan-voice-row">';
+                    html += '<img src="' + esc(lemb2) + '">';
+                    html += '<span class="vname">' + esc(lpl2.username) + '</span>';
+                    html += '</div>';
+                }
                 html += '</div>';
+
+                // Collapsed: just emblems
+                html += '<div class="h2lan-lobby-emblems' + (expanded ? ' hidden' : '') + '">';
+                for (var le2 = 0; le2 < lb.players.length; le2++) {
+                    var lpe2 = lb.players[le2];
+                    var leme2 = getEmblemForId(lpe2.user_id);
+                    html += '<img src="' + esc(leme2) + '" title="' + esc(lpe2.username) + '">';
+                }
+                html += '</div>';
+
+                // Join form (only if not already in a different lobby)
+                if (!myLobbyId) {
+                    html += '<div class="h2lan-lobby-pw">';
+                    html += '<input type="text" placeholder="Password" data-lobby="' + esc(lb.id) + '">';
+                    html += '<button type="button" data-lobby="' + esc(lb.id) + '">JOIN</button>';
+                    html += '</div>';
+                }
             }
             html += '</div>';
         }
