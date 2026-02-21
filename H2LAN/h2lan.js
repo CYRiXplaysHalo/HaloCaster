@@ -853,24 +853,13 @@
         if (!user) return;
         for (var i = 0; i < privateLobbies.length; i++) {
             var lb = privateLobbies[i];
-            var allPlayers = (lb.red || []).concat(lb.blue || []);
-            for (var j = 0; j < allPlayers.length; j++) {
-                if (allPlayers[j].user_id === user.discord_id) {
+            for (var j = 0; j < lb.players.length; j++) {
+                if (lb.players[j].user_id === user.discord_id) {
                     myLobbyId = lb.id;
                     return;
                 }
             }
         }
-    }
-
-    function switchTeam(lobbyId, targetUserId) {
-        fetch("/api/private-match/switch-team", {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({lobby_id: lobbyId, target_user_id: targetUserId})
-        }).then(function(r) { return r.json(); }).then(function(d) {
-            if (d.ok) renderMatchmaking();
-        }).catch(function() {});
     }
 
     function createPrivateMatch(password) {
@@ -954,51 +943,22 @@
                     var lb = privateLobbies[li];
                     var isMyLobby = (myLobbyId === lb.id);
                     var isHost = (user && lb.host_id === user.discord_id);
-                    var redTeam = lb.red || [];
-                    var blueTeam = lb.blue || [];
-                    var totalCount = redTeam.length + blueTeam.length;
                     html += '<div class="h2lan-lobby">';
                     html += '<div class="h2lan-lobby-host">';
                     if (lb.has_password) html += '<span class="h2lan-lobby-lock">&#128274;</span>';
                     html += esc(lb.host_name) + "'s Lobby";
-                    html += '<span class="h2lan-mm-badge">' + totalCount + '</span>';
+                    html += '<span class="h2lan-mm-badge">' + lb.players.length + '</span>';
                     html += '</div>';
-                    // Show teams if we're in this lobby
+                    // Show players if we're in this lobby
                     if (isMyLobby) {
-                        // Red team
-                        html += '<div class="h2lan-lobby-team" style="border-left:2px solid #e74c3c;padding-left:6px;margin:4px 0">';
-                        html += '<div style="font-family:Orbitron,sans-serif;font-size:8px;color:#e74c3c;letter-spacing:1px;margin-bottom:2px">RED TEAM</div>';
-                        for (var lr = 0; lr < redTeam.length; lr++) {
-                            var rpl = redTeam[lr];
-                            var remb = getEmblemForId(rpl.user_id);
+                        for (var lp = 0; lp < lb.players.length; lp++) {
+                            var lpl = lb.players[lp];
+                            var lemb = getEmblemForId(lpl.user_id);
                             html += '<div class="h2lan-voice-row">';
-                            html += '<img src="' + esc(remb) + '">';
-                            html += '<span class="vname">' + esc(rpl.username) + '</span>';
-                            if (isHost && rpl.user_id !== user.discord_id) {
-                                html += '<span class="h2lan-team-swap" data-lobby="' + esc(lb.id) + '" data-uid="' + esc(rpl.user_id) + '" title="Move to Blue" style="cursor:pointer;margin-left:auto;font-size:9px;color:#3498db">&#8594;B</span>';
-                            } else if (rpl.user_id === user.discord_id) {
-                                html += '<span class="h2lan-team-swap" data-lobby="' + esc(lb.id) + '" data-uid="' + esc(rpl.user_id) + '" title="Switch to Blue" style="cursor:pointer;margin-left:auto;font-size:9px;color:#3498db">SWAP</span>';
-                            }
+                            html += '<img src="' + esc(lemb) + '">';
+                            html += '<span class="vname">' + esc(lpl.username) + '</span>';
                             html += '</div>';
                         }
-                        html += '</div>';
-                        // Blue team
-                        html += '<div class="h2lan-lobby-team" style="border-left:2px solid #3498db;padding-left:6px;margin:4px 0">';
-                        html += '<div style="font-family:Orbitron,sans-serif;font-size:8px;color:#3498db;letter-spacing:1px;margin-bottom:2px">BLUE TEAM</div>';
-                        for (var lb2 = 0; lb2 < blueTeam.length; lb2++) {
-                            var bpl = blueTeam[lb2];
-                            var bemb = getEmblemForId(bpl.user_id);
-                            html += '<div class="h2lan-voice-row">';
-                            html += '<img src="' + esc(bemb) + '">';
-                            html += '<span class="vname">' + esc(bpl.username) + '</span>';
-                            if (isHost && bpl.user_id !== user.discord_id) {
-                                html += '<span class="h2lan-team-swap" data-lobby="' + esc(lb.id) + '" data-uid="' + esc(bpl.user_id) + '" title="Move to Red" style="cursor:pointer;margin-left:auto;font-size:9px;color:#e74c3c">&#8592;R</span>';
-                            } else if (bpl.user_id === user.discord_id) {
-                                html += '<span class="h2lan-team-swap" data-lobby="' + esc(lb.id) + '" data-uid="' + esc(bpl.user_id) + '" title="Switch to Red" style="cursor:pointer;margin-left:auto;font-size:9px;color:#e74c3c">SWAP</span>';
-                            }
-                            html += '</div>';
-                        }
-                        html += '</div>';
                         if (isHost) {
                             html += '<button class="h2lan-mm-leave" data-lobby="' + esc(lb.id) + '">CLOSE LOBBY</button>';
                         } else {
@@ -1127,14 +1087,6 @@
             });
         }
 
-        // Bind team swap buttons
-        var swapBtns = el.querySelectorAll(".h2lan-team-swap[data-lobby]");
-        for (var sw = 0; sw < swapBtns.length; sw++) {
-            swapBtns[sw].addEventListener("click", function(e) {
-                e.stopPropagation();
-                switchTeam(this.getAttribute("data-lobby"), this.getAttribute("data-uid"));
-            });
-        }
     }
 
     // --- Voice Lounge ---

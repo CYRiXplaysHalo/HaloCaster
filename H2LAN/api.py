@@ -75,7 +75,7 @@ proxmox = ProxmoxClient()
 ws_connections: Set[WebSocket] = set()
 engine_connections: Dict[str, "EngineConnection"] = {}
 ws_user_info: Dict[WebSocket, dict] = {}  # authenticated WS -> {discord_id, username, emblem_url}
-private_lobbies: Dict[str, dict] = {}  # lobby_id -> {id, host_id, host_name, password, red: [...], blue: [...]}
+private_lobbies: Dict[str, dict] = {}  # lobby_id -> {id, host_id, host_name, password, players: [...]}
 
 
 # --- HaloCaster live game state (received from ws_server.py:9090) ---
@@ -244,8 +244,7 @@ def build_private_lobbies_list():
             "host_id": lobby["host_id"],
             "host_name": lobby["host_name"],
             "has_password": bool(lobby["password"]),
-            "red": lobby["red"],
-            "blue": lobby["blue"],
+            "players": lobby["players"],
         }
         for lobby in private_lobbies.values()
     ]
@@ -796,14 +795,12 @@ async def private_match_create(request: Request):
             emblem_url = row.emblem_url or ""
 
     lobby_id = secrets.token_hex(6)
-    host_entry = {"user_id": discord_id, "username": username, "emblem_url": emblem_url}
     private_lobbies[lobby_id] = {
         "id": lobby_id,
         "host_id": discord_id,
         "host_name": username,
         "password": password,
-        "red": [host_entry],
-        "blue": [],
+        "players": [{"user_id": discord_id, "username": username, "emblem_url": emblem_url}],
     }
 
     await broadcast_full_state()
@@ -833,7 +830,7 @@ async def private_match_join(request: Request):
         return {"ok": False, "error": "Wrong password"}
 
     # Check if already in this lobby
-    for p in lobby["red"] + lobby["blue"]:
+    for p in lobby["players"]:
         if p["user_id"] == discord_id:
             return {"ok": False, "error": "Already in lobby"}
 
@@ -846,12 +843,7 @@ async def private_match_join(request: Request):
             username = row.display_name or row.username or username
             emblem_url = row.emblem_url or ""
 
-    entry = {"user_id": discord_id, "username": username, "emblem_url": emblem_url}
-    # Auto-assign to team with fewer players
-    if len(lobby["blue"]) < len(lobby["red"]):
-        lobby["blue"].append(entry)
-    else:
-        lobby["red"].append(entry)
+    lobby["players"].append({"user_id": discord_id, "username": username, "emblem_url": emblem_url})
     await broadcast_full_state()
     return {"ok": True}
 
@@ -875,56 +867,13 @@ async def private_match_leave(request: Request):
             await broadcast_full_state()
             return {"ok": True, "closed": True}
         # Player leaving
-        lobby["red"] = [p for p in lobby["red"] if p["user_id"] != discord_id]
-        lobby["blue"] = [p for p in lobby["blue"] if p["user_id"] != discord_id]
-        if not lobby["red"] and not lobby["blue"]:
+        lobby["players"] = [p for p in lobby["players"] if p["user_id"] != discord_id]
+        if not lobby["players"]:
             del private_lobbies[lobby_id]
         await broadcast_full_state()
         return {"ok": True}
 
     return {"ok": False, "error": "Not in any lobby"}
-
-
-@app.post("/api/private-match/switch-team")
-async def private_match_switch_team(request: Request):
-    """Switch a player between red and blue team in a private lobby."""
-    token = request.cookies.get("session")
-    if not token:
-        raise HTTPException(401, "Not logged in")
-    payload = verify_session_token(token)
-    if not payload:
-        raise HTTPException(401, "Invalid session")
-
-    body = await request.json()
-    lobby_id = body.get("lobby_id", "")
-    # Optional: host can move another player by passing target_user_id
-    target_user_id = body.get("target_user_id", payload["sub"])
-    discord_id = payload["sub"]
-
-    lobby = private_lobbies.get(lobby_id)
-    if not lobby:
-        return {"ok": False, "error": "Lobby not found"}
-
-    # Only the player themselves or the host can switch someone
-    if target_user_id != discord_id and lobby["host_id"] != discord_id:
-        return {"ok": False, "error": "Only the host can move other players"}
-
-    # Find which team they're on and move them
-    for p in lobby["red"]:
-        if p["user_id"] == target_user_id:
-            lobby["red"].remove(p)
-            lobby["blue"].append(p)
-            await broadcast_full_state()
-            return {"ok": True, "team": "blue"}
-
-    for p in lobby["blue"]:
-        if p["user_id"] == target_user_id:
-            lobby["blue"].remove(p)
-            lobby["red"].append(p)
-            await broadcast_full_state()
-            return {"ok": True, "team": "red"}
-
-    return {"ok": False, "error": "Player not in lobby"}
 
 
 @app.post("/api/private-match/start")
@@ -947,31 +896,26 @@ async def private_match_start(request: Request):
         return {"ok": False, "error": "Lobby not found"}
     if lobby["host_id"] != discord_id:
         return {"ok": False, "error": "Only the host can start the match"}
-    if not lobby["red"] or not lobby["blue"]:
-        return {"ok": False, "error": "Both teams need at least 1 player"}
+    if len(lobby["players"]) < 2:
+        return {"ok": False, "error": "Need at least 2 players"}
 
-    # Build QueuePlayer lists per team
-    def build_players(team_list):
-        players = []
-        with get_connection() as conn:
-            for p in team_list:
-                row = conn.execute(
-                    sa.select(users).where(users.c.discord_id == p["user_id"])
-                ).fetchone()
-                mmr = row.mmr if row else 500
-                players.append(QueuePlayer(
-                    user_id=p["user_id"],
-                    username=p["username"],
-                    mmr=mmr,
-                    emblem_url=p.get("emblem_url", ""),
-                ))
-        return players
+    # Build QueuePlayer list from lobby
+    lobby_players = []
+    with get_connection() as conn:
+        for p in lobby["players"]:
+            row = conn.execute(
+                sa.select(users).where(users.c.discord_id == p["user_id"])
+            ).fetchone()
+            mmr = row.mmr if row else 500
+            lobby_players.append(QueuePlayer(
+                user_id=p["user_id"],
+                username=p["username"],
+                mmr=mmr,
+                emblem_url=p.get("emblem_url", ""),
+            ))
 
-    red_players = build_players(lobby["red"])
-    blue_players = build_players(lobby["blue"])
-
-    # Create the match with pre-assigned teams
-    series = engine.create_private_match(playlist, red_players, blue_players)
+    # Create the match — no team assignment, dedi handles that
+    series = engine.create_private_match(playlist, lobby_players)
 
     # Remove the lobby now that the match is starting
     del private_lobbies[lobby_id]

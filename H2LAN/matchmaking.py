@@ -219,15 +219,25 @@ class MatchmakingEngine:
                 log.info(f"[Queue] Swept {removed} expired from {name}")
 
     def create_private_match(self, playlist: str,
-                             red_players: List[QueuePlayer],
-                             blue_players: List[QueuePlayer]) -> Series:
+                             players: List[QueuePlayer]) -> Series:
         """Create a private (unranked) match from a lobby.
-        Teams are pre-assigned by the lobby host/players."""
-        series = self._create_series_from_teams(
-            playlist, red_players, blue_players, "PRIVATE"
+        No team assignment — the dedi server handles teams."""
+        self._series_counter += 1
+        series = Series(
+            series_id=f"series-{self._series_counter}",
+            series_label=f"Series #{self._series_counter}",
+            playlist_type=playlist,
+            match_type="PRIVATE",
+            red_team=[p.user_id for p in players],
+            blue_team=[],
+            red_names=[p.username for p in players],
+            blue_names=[],
+            started_at=datetime.utcnow(),
+            status="pending",
         )
+        self.active_series[series.series_id] = series
         log.info(f"[Match] Private match created: {series.series_id} "
-                 f"(Red: {len(red_players)}, Blue: {len(blue_players)})")
+                 f"({len(players)} players)")
 
         if self._on_match_ready:
             asyncio.ensure_future(self._on_match_ready(series))
@@ -244,21 +254,6 @@ class MatchmakingEngine:
 
         red, blue = random_teams(players, team_size)
 
-        return self._build_series(playlist, red, blue, match_type)
-
-    def _create_series_from_teams(self, playlist: str,
-                                   red: List[QueuePlayer],
-                                   blue: List[QueuePlayer],
-                                   match_type: str) -> Series:
-        """Create a Series with pre-assigned teams (for private matches)."""
-        self._series_counter += 1
-        return self._build_series(playlist, red, blue, match_type)
-
-    def _build_series(self, playlist: str,
-                      red: List[QueuePlayer],
-                      blue: List[QueuePlayer],
-                      match_type: str) -> Series:
-        """Build a Series object from red/blue team lists."""
         series = Series(
             series_id=f"series-{self._series_counter}",
             series_label=f"Series #{self._series_counter}",
