@@ -82,6 +82,11 @@ HALOCASTER_WS_URL = os.environ.get("HALOCASTER_WS_URL", "ws://127.0.0.1:9090/ws"
 halocaster_servers: Dict[str, dict] = {}   # slot -> {host, map, player_names, scoreboard, killfeed, ...}
 halocaster_killfeed: List[dict] = []       # global killfeed (last 50 events)
 
+# Grace period for browser-only users who disconnect briefly (tab sleep, network hiccup).
+# Keeps them in the online list for a few seconds so the UI doesn't flicker.
+WEB_USER_GRACE_SECONDS = 10
+recent_web_users: Dict[str, dict] = {}    # discord_id -> {username, emblem_url, ping, disconnected_at}
+
 
 class EngineConnection:
     __slots__ = ("ws", "discord_id", "username", "mode", "state", "public_ip")
@@ -246,7 +251,28 @@ async def broadcast(event: str, data: dict):
             dead.add(ws)
     ws_connections.difference_update(dead)
     for ws in dead:
-        ws_user_info.pop(ws, None)
+        removed = ws_user_info.pop(ws, None)
+        if removed:
+            _add_to_grace_period(removed)
+
+
+def _add_to_grace_period(removed_info: dict):
+    """Add a disconnected browser user to the grace period so they don't
+    instantly vanish from the online list."""
+    did = removed_info.get("discord_id")
+    if not did:
+        return
+    # Only add if they don't have another active browser WS
+    still_connected = any(
+        info["discord_id"] == did for info in ws_user_info.values()
+    )
+    if not still_connected:
+        recent_web_users[did] = {
+            "username": removed_info.get("username", ""),
+            "emblem_url": removed_info.get("emblem_url", ""),
+            "ping": removed_info.get("ping", 0),
+            "disconnected_at": time.time(),
+        }
 
 
 # --- Online Users tracking ---
@@ -312,6 +338,25 @@ def build_online_users_list():
             "state": ec.state,
         }
         user_list.append(entry)
+
+    # Third pass: recently disconnected browser users (grace period).
+    # Prevents flickering when a browser tab sleeps or WS hiccups.
+    now = time.time()
+    for did, info in list(recent_web_users.items()):
+        if now - info["disconnected_at"] > WEB_USER_GRACE_SECONDS:
+            del recent_web_users[did]
+            continue
+        if did in seen2:
+            # Already in the list via active WS or engine — remove from grace
+            del recent_web_users[did]
+            continue
+        seen2.add(did)
+        user_list.append({
+            "discord_id": did,
+            "username": info["username"],
+            "emblem_url": info.get("emblem_url", ""),
+            "ping": info.get("ping", 0),
+        })
 
     return user_list
 
@@ -820,6 +865,49 @@ async def get_halocaster():
     }
 
 
+@app.get("/api/scoreboard/{slot}")
+async def get_scoreboard_slot(slot: str):
+    """Get scoreboard for a specific HaloCaster server slot (OBS overlay)."""
+    if slot not in halocaster_servers:
+        return {"status": "no_data", "data": {}}
+    sb = halocaster_servers[slot].get("scoreboard", {})
+    if not sb:
+        return {"status": "no_data", "data": {}}
+    data = {
+        "red_team": dict(sb.get("red_team", {})),
+        "blue_team": dict(sb.get("blue_team", {})),
+        "game_type": sb.get("game_type", ""),
+        "map_name": sb.get("map_name", ""),
+    }
+    if data["red_team"]:
+        data["red_team"].setdefault("team_name", "Red Team")
+        data["red_team"].setdefault("team_score", data["red_team"].get("score", 0))
+    if data["blue_team"]:
+        data["blue_team"].setdefault("team_name", "Blue Team")
+        data["blue_team"].setdefault("team_score", data["blue_team"].get("score", 0))
+    return {"status": "ok", "data": data}
+
+
+@app.get("/api/killfeed/{slot}")
+async def get_killfeed_slot(slot: str, since: float = 0):
+    """Get recent kills for a specific HaloCaster server slot (OBS overlay)."""
+    if slot not in halocaster_servers:
+        return {"kills": []}
+    kills = halocaster_servers[slot].get("killfeed", [])
+    if since > 0:
+        kills = [k for k in kills if k.get("timestamp", 0) > since]
+    result = []
+    for i, k in enumerate(kills):
+        entry = dict(k)
+        entry["id"] = f"{slot}-{int(k.get('timestamp', 0) * 1000)}-{i}"
+        kt = str(k.get("killer_team", "")).lower()
+        vt = str(k.get("victim_team", "")).lower()
+        entry["killer_team"] = "0" if kt in ("red", "0") else "1"
+        entry["victim_team"] = "0" if vt in ("red", "0") else "1"
+        result.append(entry)
+    return {"kills": result}
+
+
 # --- Stats endpoints ---
 
 @app.get("/api/stats/{discord_id}")
@@ -958,6 +1046,7 @@ async def websocket_endpoint(ws: WebSocket):
                     "emblem_url": emblem_url,
                     "ping": 0,
                 }
+                recent_web_users.pop(discord_id, None)  # Clear grace period on reconnect
                 await broadcast_full_state()
     except Exception as e:
         print(f"[ws] Auth error: {e}", flush=True)
@@ -984,6 +1073,7 @@ async def websocket_endpoint(ws: WebSocket):
         ws_connections.discard(ws)
         removed = ws_user_info.pop(ws, None)
         if removed:
+            _add_to_grace_period(removed)
             try:
                 await broadcast_full_state()
             except Exception:
