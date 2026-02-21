@@ -8,9 +8,8 @@
     var DEFAULT_EMBLEM = "/emblems/P10-S0-EP0-ES1-EF0-EB0-ET0.png";
 
     var PLAYLISTS = [
-        "Free For All", "MLG 4v4", "Team Hardcore", "Double Team", "Head to Head",
-        "Big Team Battle", "Team Slayer", "Team Snipers", "Team Skirmish",
-        "Private Match"
+        "Free For All", "Team Hardcore", "Double Team", "Head to Head",
+        "Big Team Battle", "Team Slayer", "Team Snipers", "Team Skirmish"
     ];
 
     // --- Emblem helpers ---
@@ -168,8 +167,14 @@
         ".h2lan-mm-body .h2lan-voice-row { padding:3px 0; }" +
         ".h2lan-mm-join { width:100%; padding:6px; margin-top:6px; border-radius:4px; border:1px solid rgba(46,204,113,0.3); background:rgba(46,204,113,0.1); color:#2ecc71; font-family:'Orbitron',sans-serif; font-size:9px; font-weight:500; letter-spacing:1px; cursor:pointer; transition:all 0.2s; }" +
         ".h2lan-mm-join:hover { background:rgba(46,204,113,0.25); }" +
-        ".h2lan-mm-leave { width:100%; padding:6px; margin-top:6px; border-radius:4px; border:1px solid rgba(231,76,60,0.3); background:rgba(231,76,60,0.1); color:#e74c3c; font-family:'Orbitron',sans-serif; font-size:9px; font-weight:500; letter-spacing:1px; cursor:pointer; transition:all 0.2s; }" +
-        ".h2lan-mm-leave:hover { background:rgba(231,76,60,0.25); }" +
+        ".h2lan-mm-leave, .h2lan-pm-leave { width:100%; padding:6px; margin-top:6px; border-radius:4px; border:1px solid rgba(231,76,60,0.3); background:rgba(231,76,60,0.1); color:#e74c3c; font-family:'Orbitron',sans-serif; font-size:9px; font-weight:500; letter-spacing:1px; cursor:pointer; transition:all 0.2s; }" +
+        ".h2lan-mm-leave:hover, .h2lan-pm-leave:hover { background:rgba(231,76,60,0.25); }" +
+        ".h2lan-pm-actions { display:flex; gap:6px; margin-top:6px; }" +
+        ".h2lan-pm-actions button { flex:1; padding:6px; border-radius:4px; font-family:'Orbitron',sans-serif; font-size:9px; font-weight:500; letter-spacing:1px; cursor:pointer; transition:all 0.2s; }" +
+        ".h2lan-pm-actions .h2lan-pm-leave { margin-top:0; border:1px solid rgba(0,217,255,0.3); background:rgba(0,217,255,0.1); color:var(--primary-color); }" +
+        ".h2lan-pm-actions .h2lan-pm-leave:hover { background:rgba(0,217,255,0.25); }" +
+        ".h2lan-pm-destroy { border:1px solid rgba(231,76,60,0.3); background:rgba(231,76,60,0.1); color:#e74c3c; }" +
+        ".h2lan-pm-destroy:hover { background:rgba(231,76,60,0.25); }" +
         ".h2lan-mm-empty { color:var(--text-muted); font-size:11px; font-style:italic; padding:4px 0; }" +
         ".h2lan-mm-pw { display:flex; gap:6px; margin-top:6px; }" +
         ".h2lan-mm-pw input { flex:1; background:var(--background-dark); border:1px solid var(--border-color); border-radius:4px; color:var(--text-primary); font-family:'Overpass',sans-serif; font-size:11px; padding:5px 8px; outline:none; }" +
@@ -178,13 +183,24 @@
         ".h2lan-mm-create { padding:5px 12px; border-radius:4px; border:1px solid rgba(0,217,255,0.3); background:rgba(0,217,255,0.1); color:var(--primary-color); font-family:'Orbitron',sans-serif; font-size:9px; font-weight:500; letter-spacing:1px; cursor:pointer; transition:all 0.2s; white-space:nowrap; }" +
         ".h2lan-mm-create:hover { background:rgba(0,217,255,0.25); }" +
         ".h2lan-lobby { border:1px solid var(--border-color); border-radius:4px; padding:6px 8px; margin-top:6px; background:rgba(255,255,255,0.02); }" +
-        ".h2lan-lobby-host { font-family:'Orbitron',sans-serif; font-size:9px; color:var(--text-secondary); letter-spacing:0.5px; display:flex; align-items:center; gap:6px; }" +
+        ".h2lan-lobby-host { font-family:'Orbitron',sans-serif; font-size:9px; color:var(--text-secondary); letter-spacing:0.5px; display:flex; align-items:center; gap:6px; cursor:pointer; }" +
+        ".h2lan-lobby-host:hover { color:var(--text-primary); }" +
         ".h2lan-lobby-host .h2lan-mm-badge { margin-left:auto; }" +
+        ".h2lan-lobby-host .h2lan-lobby-chevron { font-size:8px; color:var(--text-muted); transition:transform 0.2s; display:inline-block; flex:none; }" +
+        ".h2lan-lobby-host .h2lan-lobby-chevron.open { transform:rotate(0deg); }" +
+        ".h2lan-lobby-host .h2lan-lobby-chevron.closed { transform:rotate(-90deg); }" +
+        ".h2lan-lobby-players { margin-top:4px; }" +
+        ".h2lan-lobby-players.collapsed { display:none; }" +
+        ".h2lan-lobby-emblems { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }" +
+        ".h2lan-lobby-emblems.hidden { display:none; }" +
+        ".h2lan-lobby-emblems img { width:22px; height:22px; border-radius:3px; border:1px solid var(--border-color); }" +
         ".h2lan-lobby-lock { font-size:10px; }" +
         ".h2lan-lobby-pw { display:flex; gap:6px; margin-top:4px; }" +
         ".h2lan-lobby-pw input { flex:1; background:var(--background-dark); border:1px solid var(--border-color); border-radius:4px; color:var(--text-primary); font-family:'Overpass',sans-serif; font-size:10px; padding:4px 6px; outline:none; }" +
         ".h2lan-lobby-pw input:focus { border-color:var(--primary-color); }" +
         ".h2lan-lobby-pw button { padding:4px 10px; border-radius:4px; border:1px solid rgba(46,204,113,0.3); background:rgba(46,204,113,0.1); color:#2ecc71; font-family:'Orbitron',sans-serif; font-size:8px; font-weight:500; letter-spacing:1px; cursor:pointer; }" +
+        ".h2lan-lobby-pw input.pw-flash { animation:h2lan-pw-flash 0.15s ease-in-out 6; }" +
+        "@keyframes h2lan-pw-flash { 0%,100% { border-color:var(--border-color); background:var(--background-dark); } 50% { border-color:var(--team-red); background:rgba(231,76,60,0.15); } }" +
         // Per-user mute
         ".h2lan-voice-row .vname, .h2lan-engine .ename { cursor:pointer; }" +
         ".h2lan-voice-row .vname:hover, .h2lan-engine .ename:hover { color:var(--primary-color); }" +
@@ -252,6 +268,10 @@
                 '<div id="h2lan-voice-list"></div>' +
                 '<div id="h2lan-voice-controls"></div>' +
                 '<div class="h2lan-voice-settings" id="h2lan-voice-settings-dd"></div>' +
+            '</div>' +
+            '<div class="h2lan-section" id="h2lan-pm-section" style="display:none">' +
+                '<div class="h2lan-section-title"><span>Private Match</span></div>' +
+                '<div id="h2lan-pm-content"></div>' +
             '</div>' +
             '<div class="h2lan-section" id="h2lan-mm-section" style="display:none">' +
                 '<div class="h2lan-section-title"><span>Matchmaking</span></div>' +
@@ -329,6 +349,8 @@
     var mmExpanded = null;
     var privateLobbies = [];
     var myLobbyId = null;  // lobby ID if we're in one
+    var lobbyPlayersExpanded = {};  // lobby_id -> true/false
+    var lastJoinLobbyId = null;  // track last lobby join attempt for error flash
 
     // --- Toggle ---
     document.getElementById("h2lan-toggle").addEventListener("click", function() {
@@ -398,6 +420,7 @@
         // Re-render to show visual indicator
         renderVoice();
         renderEngines();
+        renderPrivateMatch();
         renderMatchmaking();
     }
 
@@ -515,6 +538,7 @@
         }
         renderVoice();
         renderEngines();
+        renderPrivateMatch();
         renderMatchmaking();
         renderProfile();
     }
@@ -758,7 +782,21 @@
         ws.onopen = function() {};
         ws.onmessage = function(e) {
             var msg = JSON.parse(e.data);
-            if (msg.event === "state") {
+            if (msg.event === "error") {
+                var errMsg = (msg.data && msg.data.message) || "Error";
+                if (errMsg === "Wrong password" && lastJoinLobbyId) {
+                    var pwField = document.querySelector('.h2lan-lobby-pw input[data-lobby="' + lastJoinLobbyId + '"]');
+                    if (pwField) {
+                        pwField.classList.remove("pw-flash");
+                        void pwField.offsetWidth;
+                        pwField.classList.add("pw-flash");
+                        pwField.addEventListener("animationend", function() { pwField.classList.remove("pw-flash"); }, {once: true});
+                    }
+                    lastJoinLobbyId = null;
+                } else {
+                    alert(errMsg);
+                }
+            } else if (msg.event === "state") {
                 var d = msg.data || {};
                 if (d.online_users) {
                     onlineUsers = d.online_users;
@@ -786,6 +824,7 @@
                     halocasterData = d.halocaster;
                     renderLiveMatches();
                 }
+                renderPrivateMatch();
                 renderMatchmaking();
             }
         };
@@ -862,45 +901,236 @@
         }
     }
 
+    function wsSend(obj) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(obj));
+        }
+    }
+
     function createPrivateMatch(password) {
-        fetch("/api/private-match/create", {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({password: password})
-        }).then(function(r) { return r.json(); }).then(function(d) {
-            if (d.ok) {
-                myLobbyId = d.lobby_id;
-                renderMatchmaking();
-            }
-        }).catch(function() {});
+        wsSend({type: "private_lobby_create", password: password});
     }
 
     function joinPrivateLobby(lobbyId, password) {
-        fetch("/api/private-match/join", {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({lobby_id: lobbyId, password: password})
-        }).then(function(r) { return r.json(); }).then(function(d) {
-            if (d.ok) {
-                myLobbyId = lobbyId;
-                renderMatchmaking();
-            } else if (d.error) {
-                alert(d.error);
-            }
-        }).catch(function() {});
+        lastJoinLobbyId = lobbyId;
+        wsSend({type: "private_lobby_join", lobby_id: lobbyId, password: password});
     }
 
     function leavePrivateLobby() {
-        fetch("/api/private-match/leave", {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({})
-        }).then(function(r) { return r.json(); }).then(function(d) {
-            if (d.ok) {
-                myLobbyId = null;
-                renderMatchmaking();
+        wsSend({type: "private_lobby_leave"});
+    }
+
+    function destroyPrivateLobby(lobbyId) {
+        if (!confirm("Are you sure you want to destroy this lobby?")) return;
+        wsSend({type: "private_lobby_destroy", lobby_id: lobbyId});
+    }
+
+    function renderPrivateMatch() {
+        var section = document.getElementById("h2lan-pm-section");
+        if (!user) { section.style.display = "none"; return; }
+        section.style.display = "";
+
+        var el = document.getElementById("h2lan-pm-content");
+
+        // Preserve password input state across re-renders
+        var oldPw = document.getElementById("h2lan-pm-password");
+        var savedPwValue = oldPw ? oldPw.value : "";
+        var savedPwFocused = oldPw && document.activeElement === oldPw;
+        var savedLobbyPw = {};
+        var oldLobbyPwInputs = el.querySelectorAll(".h2lan-lobby-pw input[data-lobby]");
+        for (var lpi = 0; lpi < oldLobbyPwInputs.length; lpi++) {
+            var lobbyId = oldLobbyPwInputs[lpi].getAttribute("data-lobby");
+            savedLobbyPw[lobbyId] = {
+                value: oldLobbyPwInputs[lpi].value,
+                focused: document.activeElement === oldLobbyPwInputs[lpi]
+            };
+        }
+
+        var html = '';
+
+        // Create form (only if not already in a lobby)
+        if (!myLobbyId) {
+            html += '<div class="h2lan-mm-pw">';
+            html += '<input type="text" id="h2lan-pm-password" placeholder="Set password">';
+            html += '<button type="button" class="h2lan-mm-create" id="h2lan-pm-create">CREATE</button>';
+            html += '</div>';
+        }
+
+        // Active lobbies
+        for (var li = 0; li < privateLobbies.length; li++) {
+            var lb = privateLobbies[li];
+            var isMyLobby = (myLobbyId === lb.id);
+            var isHost = (user && lb.host_id === user.discord_id);
+            // Default to expanded if no preference set
+            if (lobbyPlayersExpanded[lb.id] === undefined) lobbyPlayersExpanded[lb.id] = true;
+            var expanded = lobbyPlayersExpanded[lb.id];
+
+            html += '<div class="h2lan-lobby">';
+
+            // Clickable header with chevron
+            html += '<div class="h2lan-lobby-host" data-lobby-toggle="' + esc(lb.id) + '">';
+            html += '<span class="h2lan-lobby-chevron ' + (expanded ? 'open' : 'closed') + '">&#9660;</span>';
+            html += esc(lb.host_name) + "'s Lobby";
+            html += '<span class="h2lan-mm-badge">' + lb.players.length + '</span>';
+            html += '</div>';
+
+            if (isMyLobby) {
+                // Expanded: full player rows in a column
+                html += '<div class="h2lan-lobby-players' + (expanded ? '' : ' collapsed') + '">';
+                for (var lp = 0; lp < lb.players.length; lp++) {
+                    var lpl = lb.players[lp];
+                    var lemb = getEmblemForId(lpl.user_id);
+                    html += '<div class="h2lan-voice-row">';
+                    html += '<img src="' + esc(lemb) + '">';
+                    html += '<span class="vname">' + esc(lpl.username) + '</span>';
+                    html += '</div>';
+                }
+                html += '<div class="h2lan-pm-actions">';
+                html += '<button type="button" class="h2lan-pm-leave" data-lobby="' + esc(lb.id) + '">LEAVE</button>';
+                html += '<button type="button" class="h2lan-pm-destroy" data-lobby="' + esc(lb.id) + '">DESTROY</button>';
+                html += '</div>';
+                html += '</div>';
+
+                // Collapsed: just emblems in a row
+                html += '<div class="h2lan-lobby-emblems' + (expanded ? ' hidden' : '') + '">';
+                for (var le = 0; le < lb.players.length; le++) {
+                    var lpe = lb.players[le];
+                    var leme = getEmblemForId(lpe.user_id);
+                    html += '<img src="' + esc(leme) + '" title="' + esc(lpe.username) + '">';
+                }
+                html += '</div>';
+            } else {
+                // Not in this lobby — still show players
+                // Expanded: full player rows
+                html += '<div class="h2lan-lobby-players' + (expanded ? '' : ' collapsed') + '">';
+                for (var lp2 = 0; lp2 < lb.players.length; lp2++) {
+                    var lpl2 = lb.players[lp2];
+                    var lemb2 = getEmblemForId(lpl2.user_id);
+                    html += '<div class="h2lan-voice-row">';
+                    html += '<img src="' + esc(lemb2) + '">';
+                    html += '<span class="vname">' + esc(lpl2.username) + '</span>';
+                    html += '</div>';
+                }
+                html += '</div>';
+
+                // Collapsed: just emblems
+                html += '<div class="h2lan-lobby-emblems' + (expanded ? ' hidden' : '') + '">';
+                for (var le2 = 0; le2 < lb.players.length; le2++) {
+                    var lpe2 = lb.players[le2];
+                    var leme2 = getEmblemForId(lpe2.user_id);
+                    html += '<img src="' + esc(leme2) + '" title="' + esc(lpe2.username) + '">';
+                }
+                html += '</div>';
+
+                // Join form (only if not already in a different lobby)
+                if (!myLobbyId) {
+                    html += '<div class="h2lan-lobby-pw">';
+                    html += '<input type="text" placeholder="Password" data-lobby="' + esc(lb.id) + '">';
+                    html += '<button type="button" data-lobby="' + esc(lb.id) + '">JOIN</button>';
+                    html += '</div>';
+                }
             }
-        }).catch(function() {});
+            html += '</div>';
+        }
+        if (privateLobbies.length === 0 && myLobbyId) {
+            html += '<div class="h2lan-mm-empty">Lobby closed</div>';
+        }
+        if (privateLobbies.length === 0 && !myLobbyId) {
+            html += '<div class="h2lan-mm-empty">No active lobbies</div>';
+        }
+
+        el.innerHTML = html;
+
+        // Restore password input state
+        var newPw = document.getElementById("h2lan-pm-password");
+        if (newPw && savedPwValue) newPw.value = savedPwValue;
+        if (newPw && savedPwFocused) newPw.focus();
+        var newLobbyPwInputs = el.querySelectorAll(".h2lan-lobby-pw input[data-lobby]");
+        for (var rlpi = 0; rlpi < newLobbyPwInputs.length; rlpi++) {
+            var rlid = newLobbyPwInputs[rlpi].getAttribute("data-lobby");
+            if (savedLobbyPw[rlid]) {
+                if (savedLobbyPw[rlid].value) newLobbyPwInputs[rlpi].value = savedLobbyPw[rlid].value;
+                if (savedLobbyPw[rlid].focused) newLobbyPwInputs[rlpi].focus();
+            }
+        }
+
+        // Bind lobby header toggle (expand/collapse players)
+        var lobbyToggles = el.querySelectorAll(".h2lan-lobby-host[data-lobby-toggle]");
+        for (var lt = 0; lt < lobbyToggles.length; lt++) {
+            lobbyToggles[lt].addEventListener("click", function(e) {
+                e.stopPropagation();
+                var lid = this.getAttribute("data-lobby-toggle");
+                lobbyPlayersExpanded[lid] = !lobbyPlayersExpanded[lid];
+                renderPrivateMatch();
+            });
+        }
+
+        // Bind create button
+        var pmCreate = document.getElementById("h2lan-pm-create");
+        if (pmCreate) {
+            pmCreate.addEventListener("click", function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                var pw = document.getElementById("h2lan-pm-password");
+                var password = pw ? pw.value.trim() : "";
+                if (!password) { if (pw) pw.focus(); return; }
+                createPrivateMatch(password);
+            });
+        }
+
+        // Enter key on create password field triggers CREATE
+        var pmPwInput = document.getElementById("h2lan-pm-password");
+        if (pmPwInput) {
+            pmPwInput.addEventListener("keydown", function(e) {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    var password = this.value.trim();
+                    if (!password) return;
+                    createPrivateMatch(password);
+                }
+            });
+        }
+
+        // Bind lobby leave buttons
+        var lobbyLeaveBtns = el.querySelectorAll(".h2lan-pm-leave");
+        for (var ll = 0; ll < lobbyLeaveBtns.length; ll++) {
+            lobbyLeaveBtns[ll].addEventListener("click", function(e) {
+                e.stopPropagation();
+                leavePrivateLobby();
+            });
+        }
+
+        // Bind lobby destroy buttons
+        var lobbyDestroyBtns = el.querySelectorAll(".h2lan-pm-destroy");
+        for (var ld = 0; ld < lobbyDestroyBtns.length; ld++) {
+            lobbyDestroyBtns[ld].addEventListener("click", function(e) {
+                e.stopPropagation();
+                destroyPrivateLobby(this.getAttribute("data-lobby"));
+            });
+        }
+
+        // Bind lobby password join buttons
+        var lobbyPwBtns = el.querySelectorAll(".h2lan-lobby-pw button[data-lobby]");
+        for (var lpb = 0; lpb < lobbyPwBtns.length; lpb++) {
+            lobbyPwBtns[lpb].addEventListener("click", function(e) {
+                e.stopPropagation();
+                var lid = this.getAttribute("data-lobby");
+                var pwInput = el.querySelector('.h2lan-lobby-pw input[data-lobby="' + lid + '"]');
+                joinPrivateLobby(lid, pwInput ? pwInput.value.trim() : "");
+            });
+        }
+
+        // Enter key on lobby join password inputs triggers JOIN
+        var lobbyPwInputs = el.querySelectorAll(".h2lan-lobby-pw input[data-lobby]");
+        for (var lki = 0; lki < lobbyPwInputs.length; lki++) {
+            lobbyPwInputs[lki].addEventListener("keydown", function(e) {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    var lid = this.getAttribute("data-lobby");
+                    joinPrivateLobby(lid, this.value.trim());
+                }
+            });
+        }
     }
 
     function renderMatchmaking() {
@@ -909,13 +1139,13 @@
         section.style.display = "";
 
         var el = document.getElementById("h2lan-mm-content");
+
         var html = '<div class="h2lan-mm-list">';
 
         for (var i = 0; i < PLAYLISTS.length; i++) {
             var pl = PLAYLISTS[i];
-            var isPrivate = (pl === "Private Match");
             var q = queues[pl] || {count: 0, max_size: 8, players: []};
-            var isQueued = !isPrivate && myQueues[pl];
+            var isQueued = myQueues[pl];
             var isExpanded = (mmExpanded === pl);
             var itemCls = "h2lan-mm-item" + (isQueued ? " queued" : "");
 
@@ -924,81 +1154,29 @@
             // Header row
             html += '<div class="h2lan-mm-header" data-playlist="' + esc(pl) + '">';
             html += '<span class="h2lan-mm-name">' + esc(pl) + '</span>';
-            if (!isPrivate && (isQueued || q.count > 0)) html += '<span class="h2lan-mm-badge">' + q.count + '/' + q.max_size + '</span>';
+            if (isQueued || q.count > 0) html += '<span class="h2lan-mm-badge">' + q.count + '/' + q.max_size + '</span>';
             html += '<span class="h2lan-mm-chevron ' + (isExpanded ? 'open' : 'closed') + '">&#9660;</span>';
             html += '</div>';
 
             // Expandable body
             html += '<div class="h2lan-mm-body' + (isExpanded ? ' open' : '') + '">';
-            if (isPrivate) {
-                // Create form (only if not already in a lobby)
-                if (!myLobbyId) {
-                    html += '<div class="h2lan-mm-pw">';
-                    html += '<input type="text" id="h2lan-pm-password" placeholder="Password (optional)">';
-                    html += '<button class="h2lan-mm-create" id="h2lan-pm-create">CREATE</button>';
+            if (q.players && q.players.length > 0) {
+                for (var k = 0; k < q.players.length; k++) {
+                    var mp = q.players[k];
+                    var emb = getEmblemForId(mp.user_id);
+                    var mnc = "vname" + (mutedUsers[mp.user_id] ? " user-muted" : "");
+                    html += '<div class="h2lan-voice-row">';
+                    html += '<img src="' + esc(emb) + '">';
+                    html += '<span class="' + mnc + '" data-uid="' + esc(mp.user_id) + '">' + esc(mp.username) + '</span>';
                     html += '</div>';
-                }
-                // Active lobbies
-                for (var li = 0; li < privateLobbies.length; li++) {
-                    var lb = privateLobbies[li];
-                    var isMyLobby = (myLobbyId === lb.id);
-                    var isHost = (user && lb.host_id === user.discord_id);
-                    html += '<div class="h2lan-lobby">';
-                    html += '<div class="h2lan-lobby-host">';
-                    if (lb.has_password) html += '<span class="h2lan-lobby-lock">&#128274;</span>';
-                    html += esc(lb.host_name) + "'s Lobby";
-                    html += '<span class="h2lan-mm-badge">' + lb.players.length + '</span>';
-                    html += '</div>';
-                    // Show players if we're in this lobby
-                    if (isMyLobby) {
-                        for (var lp = 0; lp < lb.players.length; lp++) {
-                            var lpl = lb.players[lp];
-                            var lemb = getEmblemForId(lpl.user_id);
-                            html += '<div class="h2lan-voice-row">';
-                            html += '<img src="' + esc(lemb) + '">';
-                            html += '<span class="vname">' + esc(lpl.username) + '</span>';
-                            html += '</div>';
-                        }
-                        if (isHost) {
-                            html += '<button class="h2lan-mm-leave" data-lobby="' + esc(lb.id) + '">CLOSE LOBBY</button>';
-                        } else {
-                            html += '<button class="h2lan-mm-leave" data-lobby="' + esc(lb.id) + '">LEAVE LOBBY</button>';
-                        }
-                    } else if (!myLobbyId) {
-                        // Join form
-                        if (lb.has_password) {
-                            html += '<div class="h2lan-lobby-pw">';
-                            html += '<input type="text" placeholder="Password" data-lobby="' + esc(lb.id) + '">';
-                            html += '<button data-lobby="' + esc(lb.id) + '">JOIN</button>';
-                            html += '</div>';
-                        } else {
-                            html += '<button class="h2lan-mm-join" data-lobby="' + esc(lb.id) + '">JOIN LOBBY</button>';
-                        }
-                    }
-                    html += '</div>';
-                }
-                if (privateLobbies.length === 0 && myLobbyId) {
-                    html += '<div class="h2lan-mm-empty">Lobby closed</div>';
                 }
             } else {
-                if (q.players && q.players.length > 0) {
-                    for (var k = 0; k < q.players.length; k++) {
-                        var mp = q.players[k];
-                        var emb = getEmblemForId(mp.user_id);
-                        var mnc = "vname" + (mutedUsers[mp.user_id] ? " user-muted" : "");
-                        html += '<div class="h2lan-voice-row">';
-                        html += '<img src="' + esc(emb) + '">';
-                        html += '<span class="' + mnc + '" data-uid="' + esc(mp.user_id) + '">' + esc(mp.username) + '</span>';
-                        html += '</div>';
-                    }
-                } else {
-                    html += '<div class="h2lan-mm-empty">No players searching</div>';
-                }
-                if (isQueued) {
-                    html += '<button class="h2lan-mm-leave" data-playlist="' + esc(pl) + '">LEAVE QUEUE</button>';
-                } else {
-                    html += '<button class="h2lan-mm-join" data-playlist="' + esc(pl) + '">JOIN QUEUE</button>';
-                }
+                html += '<div class="h2lan-mm-empty">No players searching</div>';
+            }
+            if (isQueued) {
+                html += '<button class="h2lan-mm-leave" data-playlist="' + esc(pl) + '">LEAVE QUEUE</button>';
+            } else {
+                html += '<button class="h2lan-mm-join" data-playlist="' + esc(pl) + '">JOIN QUEUE</button>';
             }
             html += '</div>';
 
@@ -1042,51 +1220,9 @@
         for (var l = 0; l < leaveBtns.length; l++) {
             leaveBtns[l].addEventListener("click", function(e) {
                 e.stopPropagation();
-                var pl4 = this.getAttribute("data-playlist");
-                leaveQueue(pl4);
+                leaveQueue(this.getAttribute("data-playlist"));
             });
         }
-
-        // Bind private match create
-        var pmCreate = document.getElementById("h2lan-pm-create");
-        if (pmCreate) {
-            pmCreate.addEventListener("click", function(e) {
-                e.stopPropagation();
-                var pw = document.getElementById("h2lan-pm-password");
-                var password = pw ? pw.value.trim() : "";
-                createPrivateMatch(password);
-            });
-        }
-
-        // Bind lobby leave/close buttons
-        var lobbyLeaveBtns = el.querySelectorAll(".h2lan-mm-leave[data-lobby]");
-        for (var ll = 0; ll < lobbyLeaveBtns.length; ll++) {
-            lobbyLeaveBtns[ll].addEventListener("click", function(e) {
-                e.stopPropagation();
-                leavePrivateLobby();
-            });
-        }
-
-        // Bind lobby join buttons (no password)
-        var lobbyJoinBtns = el.querySelectorAll(".h2lan-mm-join[data-lobby]");
-        for (var lj = 0; lj < lobbyJoinBtns.length; lj++) {
-            lobbyJoinBtns[lj].addEventListener("click", function(e) {
-                e.stopPropagation();
-                joinPrivateLobby(this.getAttribute("data-lobby"), "");
-            });
-        }
-
-        // Bind lobby password join buttons
-        var lobbyPwBtns = el.querySelectorAll(".h2lan-lobby-pw button[data-lobby]");
-        for (var lpb = 0; lpb < lobbyPwBtns.length; lpb++) {
-            lobbyPwBtns[lpb].addEventListener("click", function(e) {
-                e.stopPropagation();
-                var lid = this.getAttribute("data-lobby");
-                var pwInput = el.querySelector('.h2lan-lobby-pw input[data-lobby="' + lid + '"]');
-                joinPrivateLobby(lid, pwInput ? pwInput.value.trim() : "");
-            });
-        }
-
     }
 
     // --- Voice Lounge ---
