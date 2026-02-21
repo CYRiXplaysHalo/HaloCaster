@@ -35,24 +35,28 @@
             padding: 4px 8px;
             animation: slideIn 0.3s ease-out;
             white-space: nowrap;
+            transition: opacity 1s ease-out;
         }
+
+        .feed-entry.fading { opacity: 0; }
 
         @keyframes slideIn {
             from { transform: translateX(100px); opacity: 0; }
             to { transform: translateX(0); opacity: 1; }
         }
 
-        .kill-name {
+        .player-name {
             font-weight: bold;
             text-shadow: 1px 1px 0 black, -1px -1px 0 black, 1px -1px 0 black, -1px 1px 0 black;
         }
 
-        .kill-red { color: #FF6666; }
-        .kill-blue { color: #6699FF; }
+        .weapon-icon {
+            height: 20px;
+            filter: drop-shadow(1px 1px 1px black);
+        }
 
-        .kill-weapon {
+        .action-text {
             color: #CCCCCC;
-            font-size: 14px;
             text-shadow: 1px 1px 0 black;
         }
 
@@ -123,16 +127,122 @@
 
         var selectedGame = params.get('game') || '';
         var allServers = {};
-        var displayedKills = [];
-        var maxKills = 10;
-        var killTTL = 8000; // kills fade after 8 seconds
+        var currentId = 0;
+
+        // Team color mapping (handles both Windows _game_team_X and Linux "Red" formats)
+        var teamColors = {
+            '_game_team_red': '#FF4444', 'red': '#FF4444', '0': '#FF4444',
+            '_game_team_blue': '#4488FF', 'blue': '#4488FF', '1': '#4488FF',
+            '_game_team_yellow': '#FFFF44', 'yellow': '#FFFF44', '2': '#FFFF44',
+            '_game_team_green': '#44FF44', 'green': '#44FF44', '3': '#44FF44',
+            '_game_team_purple': '#AA44AA', 'purple': '#AA44AA', '4': '#AA44AA',
+            '_game_team_orange': '#FF8844', 'orange': '#FF8844', '5': '#FF8844',
+            '_game_team_brown': '#8B4513', 'brown': '#8B4513', '6': '#8B4513',
+            '_game_team_pink': '#FF69B4', 'pink': '#FF69B4', '7': '#FF69B4',
+            '_game_team_neutral': '#AAAAAA', 'neutral': '#AAAAAA'
+        };
+
+        // Weapon name to icon file mapping
+        var weaponIcons = {
+            'Guardians': 'Guardians.png', 'FallingDamage': 'Guardians.png',
+            'GenericCollisionDamage': 'Guardians.png', 'GenericMeleeDamage': 'Guardians.png',
+            'GenericExplosion': 'Guardians.png',
+            'Magnum': 'Magnum.png', 'PlasmaPistol': 'PlasmaPistol.png',
+            'Needler': 'Needler.png', 'SMG': 'SmG.png',
+            'PlasmaRifle': 'PlasmaRifle.png', 'BattleRifle': 'BattleRifle.png',
+            'Carbine': 'Carbine.png', 'Shotgun': 'Shotgun.png',
+            'SniperRifle': 'SniperRifle.png', 'BeamRifle': 'BeamRifle.png',
+            'BrutePlasmaRifle': 'BrutePlasmaRifle.png',
+            'RocketLauncher': 'RocketLauncher.png', 'FlakCannon': 'FuelRod.png',
+            'BruteShot': 'BruteShot.png', 'Disintegrator': 'Guardians.png',
+            'SentinelBeam': 'SentinelBeam.png', 'SentinelRPG': 'RocketLauncher.png',
+            'EnergySword': 'EnergySword.png',
+            'FragGrenade': 'Guardians.png', 'PlasmaGrenade': 'Guardians.png',
+            'FlagMeleeDamage': 'Flag.png', 'BombMeleeDamage': 'AssaultBomb.png',
+            'BallMeleeDamage': 'OddBall.png',
+            'HumanTurret': 'Guardians.png', 'PlasmaTurret': 'Guardians.png',
+            'Banshee': 'Guardians.png', 'Ghost': 'Guardians.png',
+            'Mongoose': 'Guardians.png', 'Scorpion': 'Guardians.png',
+            'SpectreDriver': 'Guardians.png', 'SpectreGunner': 'Guardians.png',
+            'WarthogDriver': 'Guardians.png', 'WarthogGunner': 'Guardians.png',
+            'Wraith': 'Guardians.png', 'Tank': 'Guardians.png',
+            'BombExplosionDamage': 'AssaultBomb.png',
+            // Space-separated variants (Linux HaloCaster uses spaces)
+            'Battle Rifle': 'BattleRifle.png', 'Plasma Pistol': 'PlasmaPistol.png',
+            'Plasma Rifle': 'PlasmaRifle.png', 'Sniper Rifle': 'SniperRifle.png',
+            'Beam Rifle': 'BeamRifle.png', 'Brute Plasma Rifle': 'BrutePlasmaRifle.png',
+            'Rocket Launcher': 'RocketLauncher.png', 'Fuel Rod': 'FuelRod.png',
+            'Brute Shot': 'BruteShot.png', 'Sentinel Beam': 'SentinelBeam.png',
+            'Sentinel RPG': 'RocketLauncher.png', 'Energy Sword': 'EnergySword.png',
+            'Frag Grenade': 'Guardians.png', 'Plasma Grenade': 'Guardians.png',
+            'Flag Melee': 'Flag.png', 'Bomb Melee': 'AssaultBomb.png',
+            'Ball Melee': 'OddBall.png', 'Human Turret': 'Guardians.png',
+            'Plasma Turret': 'Guardians.png', 'Spectre Driver': 'Guardians.png',
+            'Spectre Gunner': 'Guardians.png', 'Warthog Driver': 'Guardians.png',
+            'Warthog Gunner': 'Guardians.png', 'Bomb Explosion': 'AssaultBomb.png',
+            'Falling Damage': 'Guardians.png', 'Collision': 'Guardians.png',
+            'Melee': 'Guardians.png', 'Explosion': 'Guardians.png'
+        };
 
         var gameSelect = document.getElementById('game-select');
         gameSelect.addEventListener('change', function() {
             selectedGame = this.value;
-            displayedKills = [];
-            render();
+            document.getElementById('kill-feed-container').innerHTML = '';
         });
+
+        function getTeamColor(team) {
+            if (!team) return '#FFFFFF';
+            return teamColors[team] || teamColors[team.toLowerCase()] || '#FFFFFF';
+        }
+
+        function getWeaponIcon(weapon) {
+            if (!weapon) return null;
+            return weaponIcons[weapon] || weaponIcons[weapon.replace(/\s+/g, '')] || null;
+        }
+
+        function fadeOutAndRemove(el, fadeDuration, delay) {
+            setTimeout(function() {
+                el.classList.add('fading');
+                setTimeout(function() {
+                    if (el.parentNode) el.parentNode.removeChild(el);
+                }, fadeDuration);
+            }, delay);
+        }
+
+        function addFeedEntry(kill) {
+            var killer = kill.killer || '???';
+            var victim = kill.victim || '???';
+            var weapon = kill.weapon || '';
+            var killerColor = getTeamColor(kill.killer_team);
+            var victimColor = getTeamColor(kill.victim_team);
+            var iconFile = getWeaponIcon(weapon);
+
+            var entry = document.createElement('div');
+            entry.className = 'feed-entry';
+            entry.id = 'feed_' + currentId++;
+
+            var html = '<span class="player-name" style="color:' + killerColor + '">' + esc(killer) + '</span>';
+            if (iconFile) {
+                html += '<img class="weapon-icon" src="Weapons/' + iconFile + '" alt="' + esc(weapon) + '" onerror="this.outerHTML=\'<span class=action-text>[' + esc(weapon) + ']</span>\'">';
+            } else if (weapon) {
+                html += '<span class="action-text">[' + esc(weapon) + ']</span>';
+            } else {
+                html += '<span class="action-text">killed</span>';
+            }
+            html += '<span class="player-name" style="color:' + victimColor + '">' + esc(victim) + '</span>';
+
+            entry.innerHTML = html;
+            var container = document.getElementById('kill-feed-container');
+            container.prepend(entry);
+
+            fadeOutAndRemove(entry, 1000, 4000);
+
+            // Limit to 5 visible entries
+            var entries = container.querySelectorAll('.feed-entry');
+            if (entries.length > 5) {
+                entries[entries.length - 1].remove();
+            }
+        }
 
         function connectWS() {
             var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -141,11 +251,24 @@
             ws.onmessage = function(e) {
                 var msg = JSON.parse(e.data);
                 if (msg.event === 'state' && msg.data && msg.data.halocaster) {
-                    var prev = allServers;
+                    var prev = JSON.parse(JSON.stringify(allServers));
                     allServers = msg.data.halocaster.servers || {};
                     updateSelector();
-                    detectNewKills(prev);
-                    render();
+
+                    // Detect new kills for selected game
+                    if (selectedGame && allServers[selectedGame]) {
+                        var newKF = allServers[selectedGame].killfeed || [];
+                        var prevKF = (prev[selectedGame] && prev[selectedGame].killfeed) || [];
+                        if (newKF.length > prevKF.length) {
+                            var diff = newKF.slice(prevKF.length);
+                            diff.forEach(function(kill) { addFeedEntry(kill); });
+                        }
+                    }
+
+                    // Also check global killfeed for new entries
+                    var globalKF = msg.data.halocaster.killfeed || [];
+                    // Global killfeed entries have server_id - filter for selected game
+                    // (already handled per-server above, global is a fallback)
                 }
             };
 
@@ -170,8 +293,7 @@
             activeIds.forEach(function(sid) {
                 var s = allServers[sid];
                 var sb = s.scoreboard || {};
-                var gd = s.game_data || {};
-                var label = (sb.map_name || s.map || gd.map_name || 'Server ' + sid);
+                var label = (sb.map_name || s.map || 'Server ' + sid);
                 var opt = document.createElement('option');
                 opt.value = sid;
                 opt.textContent = label;
@@ -188,73 +310,6 @@
                 gameSelect.value = selectedGame;
             }
         }
-
-        function detectNewKills(prevServers) {
-            if (!selectedGame) return;
-            var server = allServers[selectedGame];
-            var prevServer = prevServers[selectedGame];
-            if (!server) return;
-
-            var newKF = server.killfeed || [];
-            var prevKF = (prevServer && prevServer.killfeed) || [];
-
-            // Find kills that are in new but not in prev (by count difference)
-            if (newKF.length > prevKF.length) {
-                var diff = newKF.slice(prevKF.length);
-                var now = Date.now();
-                diff.forEach(function(kill) {
-                    displayedKills.push({ kill: kill, time: now });
-                });
-            }
-
-            // Trim old kills
-            var cutoff = Date.now() - killTTL;
-            displayedKills = displayedKills.filter(function(d) { return d.time > cutoff; });
-            if (displayedKills.length > maxKills) {
-                displayedKills = displayedKills.slice(-maxKills);
-            }
-        }
-
-        function render() {
-            var container = document.getElementById('kill-feed-container');
-
-            if (displayedKills.length === 0) {
-                container.innerHTML = '';
-                return;
-            }
-
-            var html = '';
-            displayedKills.forEach(function(d) {
-                var k = d.kill;
-                var killer = k.killer || '???';
-                var victim = k.victim || '???';
-                var weapon = k.weapon || '';
-                var kt = (k.killer_team || '').toLowerCase();
-                var vt = (k.victim_team || '').toLowerCase();
-                var kc = (kt === 'red' || kt === '0') ? 'kill-red' : 'kill-blue';
-                var vc = (vt === 'red' || vt === '0') ? 'kill-red' : 'kill-blue';
-
-                html += '<div class="feed-entry">';
-                html += '<span class="kill-name ' + kc + '">' + esc(killer) + '</span>';
-                if (weapon) {
-                    html += '<span class="kill-weapon">[' + esc(weapon) + ']</span>';
-                } else {
-                    html += '<span class="kill-weapon">killed</span>';
-                }
-                html += '<span class="kill-name ' + vc + '">' + esc(victim) + '</span>';
-                html += '</div>';
-            });
-
-            container.innerHTML = html;
-        }
-
-        // Periodically clean up expired kills
-        setInterval(function() {
-            var cutoff = Date.now() - killTTL;
-            var before = displayedKills.length;
-            displayedKills = displayedKills.filter(function(d) { return d.time > cutoff; });
-            if (displayedKills.length !== before) render();
-        }, 1000);
 
         function esc(s) {
             if (!s) return '';
