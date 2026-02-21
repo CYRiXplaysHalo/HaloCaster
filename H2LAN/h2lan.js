@@ -1078,6 +1078,19 @@
             });
         }
 
+        // Enter key on create password field triggers CREATE
+        var pmPwInput = document.getElementById("h2lan-pm-password");
+        if (pmPwInput) {
+            pmPwInput.addEventListener("keydown", function(e) {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    var password = this.value.trim();
+                    if (!password) return;
+                    createPrivateMatch(password);
+                }
+            });
+        }
+
         // Bind lobby leave buttons
         var lobbyLeaveBtns = el.querySelectorAll(".h2lan-pm-leave");
         for (var ll = 0; ll < lobbyLeaveBtns.length; ll++) {
@@ -1104,6 +1117,18 @@
                 var lid = this.getAttribute("data-lobby");
                 var pwInput = el.querySelector('.h2lan-lobby-pw input[data-lobby="' + lid + '"]');
                 joinPrivateLobby(lid, pwInput ? pwInput.value.trim() : "");
+            });
+        }
+
+        // Enter key on lobby join password inputs triggers JOIN
+        var lobbyPwInputs = el.querySelectorAll(".h2lan-lobby-pw input[data-lobby]");
+        for (var lki = 0; lki < lobbyPwInputs.length; lki++) {
+            lobbyPwInputs[lki].addEventListener("keydown", function(e) {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    var lid = this.getAttribute("data-lobby");
+                    joinPrivateLobby(lid, this.value.trim());
+                }
             });
         }
     }
