@@ -3,7 +3,6 @@ matchmaking.py - Matchmaking engine with queue management, team balancing,
 and Proxmox LXC container provisioning for dedicated game servers.
 
 Playlists:
-  - MLG 4v4: 8 players, balanced by MMR
   - Team Hardcore: 4v4
   - Double Team: 2v2
   - Head to Head: 1v1
@@ -25,7 +24,6 @@ log = logging.getLogger("h2lan.matchmaking")
 # --- Playlist definitions ---
 
 PLAYLISTS = {
-    "MLG 4v4": {"team_size": 4, "teams": 2, "min_players": 8},
     "Team Hardcore": {"team_size": 4, "teams": 2, "min_players": 8},
     "Double Team": {"team_size": 2, "teams": 2, "min_players": 4},
     "Head to Head": {"team_size": 1, "teams": 2, "min_players": 2},

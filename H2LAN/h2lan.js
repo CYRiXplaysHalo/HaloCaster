@@ -8,7 +8,7 @@
     var DEFAULT_EMBLEM = "/emblems/P10-S0-EP0-ES1-EF0-EB0-ET0.png";
 
     var PLAYLISTS = [
-        "Free For All", "MLG 4v4", "Team Hardcore", "Double Team", "Head to Head",
+        "Free For All", "Team Hardcore", "Double Team", "Head to Head",
         "Big Team Battle", "Team Slayer", "Team Snipers", "Team Skirmish",
         "Private Match"
     ];
