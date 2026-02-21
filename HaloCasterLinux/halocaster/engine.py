@@ -65,6 +65,8 @@ class HaloCaster:
         self._auto_export: bool = True  # Auto export on post-game
         self._paused = False  # Pause polling (e.g. during snapshot load)
         self._garbage_count: int = 0  # Consecutive garbage reads (stale addresses)
+        self._garbage_resolves: int = 0  # How many times we've re-resolved without success
+        self._garbage_next_threshold: int = 5  # Next garbage count to trigger re-resolve
 
         # Player tracking - preserves stats for quit players
         self._player_tracker = PlayerTracker()
@@ -450,6 +452,8 @@ class HaloCaster:
         self._game_start_time = None
         self._last_life_cycle = 0
         self._garbage_count = 0
+        self._garbage_resolves = 0
+        self._garbage_next_threshold = 5
 
         print(f"[HaloCaster] Full reconnect complete (base: 0x{self.host_base:X})")
         return diag
@@ -1374,22 +1378,32 @@ class HaloCaster:
         return False
 
     def _handle_garbage_detected(self):
-        """Handle stale address detection — re-resolve and reset state"""
+        """Handle stale address detection — re-resolve and reset state.
+        Uses exponential backoff to avoid spamming re-resolves when the
+        game genuinely isn't loaded (title screen, loading, no ISO)."""
         self._garbage_count += 1
-        if self._garbage_count >= self._GARBAGE_THRESHOLD:
-            print(f"[HaloCaster] Garbage data detected ({self._garbage_count}x) — re-resolving addresses (ISO reload?)")
+        if self._garbage_count >= self._garbage_next_threshold:
+            self._garbage_resolves += 1
+            if self._garbage_resolves <= 2:
+                # First two attempts: re-resolve and log
+                print(f"[HaloCaster] Garbage data detected ({self._garbage_count}x) — re-resolving addresses (ISO reload?)")
+                try:
+                    self.re_resolve_addresses()
+                    self._player_tracker.clear()
+                    self._game_start_time = None
+                    self._last_life_cycle = 0
+                    if self.qmp:
+                        self.qmp.drain_events()
+                    print("[HaloCaster] Re-resolve complete, state reset")
+                except Exception as e:
+                    print(f"[WARNING] Re-resolve failed: {e}")
+            elif self._garbage_resolves == 3:
+                # Third attempt: warn and go quiet
+                print("[HaloCaster] Still reading garbage — game may not be loaded. Waiting quietly...")
+            # else: stay quiet, just keep polling
             self._garbage_count = 0
-            try:
-                self.re_resolve_addresses()
-                # Reset state for fresh game
-                self._player_tracker.clear()
-                self._game_start_time = None
-                self._last_life_cycle = 0
-                if self.qmp:
-                    self.qmp.drain_events()
-                print("[HaloCaster] Re-resolve complete, state reset")
-            except Exception as e:
-                print(f"[WARNING] Re-resolve failed: {e}")
+            # Exponential backoff: 5, 20, 80, 200, cap at 200
+            self._garbage_next_threshold = min(self._garbage_next_threshold * 4, 200)
 
     def get_game_state(self) -> GameState:
         """Get complete game state snapshot"""
@@ -1433,8 +1447,12 @@ class HaloCaster:
                 self._current_state = state
                 return state
 
-            # Good read — reset garbage counter
+            # Good read — reset garbage counter and backoff
             self._garbage_count = 0
+            if self._garbage_resolves > 0:
+                print("[HaloCaster] Valid data detected — game is loaded")
+                self._garbage_resolves = 0
+                self._garbage_next_threshold = 5
 
             if state.life_cycle in (LifeCycle.IN_LOBBY, LifeCycle.PRE_GAME,
                                      LifeCycle.IN_GAME, LifeCycle.POST_GAME):
