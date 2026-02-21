@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # SpartanLounge.gg - HaloCaster Server Setup
-# Run this on the SpartanLounge.gg server (66.85.74.142) as root
+# Run this on the SpartanLounge container (10.10.10.2) as root
 #
 # What this script does:
 #   1. Creates SFTP user (halocaster) for stats uploads
@@ -41,7 +41,7 @@ echo ""
 echo "  ┌──────────────────────────────────────────┐"
 echo "  │  SFTP Credentials                        │"
 echo "  │                                          │"
-echo "  │  Host: 66.85.74.142                      │"
+echo "  │  Host: 10.10.10.2                         │"
 echo "  │  Port: 22                                │"
 echo "  │  User: ${SFTP_USER}                      │"
 echo "  │  Pass: ${SFTP_PASS}                      │"
@@ -147,13 +147,13 @@ echo "   Check status:  systemctl status ${SERVICE_NAME}"
 echo "   View logs:     journalctl -u ${SERVICE_NAME} -f"
 echo ""
 echo " HaloCaster dedi config.json should be:"
-echo "   host       = 66.85.74.142"
+echo "   host       = 10.10.10.2"
 echo "   port       = 22"
 echo "   username   = ${SFTP_USER}"
 echo "   password   = ${SFTP_PASS}"
 echo "   public_path  = ${STATS_BASE}/public"
 echo "   private_path = ${STATS_BASE}/private"
 echo "   theater_path = ${STATS_BASE}/theater"
-echo "   vps_host   = 66.85.74.142"
+echo "   vps_host   = 10.10.10.2"
 echo "   vps_port   = 9090"
 echo ""

@@ -5,6 +5,8 @@ SpartanLounge.gg - HaloCaster WebSocket Stats Server
 Receives live game data from HaloCaster dedicated servers and
 broadcasts it to website viewers in real-time via WebSocket.
 
+Runs on the SpartanLounge container (10.10.10.2) on port 9090.
+
 Architecture:
   HaloCaster dedi servers --> ws_server.py:9090 --> Browser viewers
   (HTTP webhooks + WS:3333)    (aiohttp)            (WebSocket)
@@ -21,7 +23,7 @@ How it works:
 Supports 10+ simultaneous dedicated servers.
 
 HaloCaster dedi config should be set to:
-  vps_host = 66.85.74.142  (SpartanLounge.gg)
+  vps_host = 10.10.10.2  (SpartanLounge container, internal)
   vps_port = 9090
 """
 
