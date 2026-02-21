@@ -144,7 +144,14 @@ class VirtualController:
                 product=XBOX360_PRODUCT,
                 version=XBOX360_VERSION,
             )
-            print(f"[VPad] Created {self.name} → {self._device.device.path}")
+            # .device may be None in some container environments
+            dev_path = '(unknown)'
+            try:
+                if self._device.device:
+                    dev_path = self._device.device.path
+            except Exception:
+                pass
+            print(f"[VPad] Created {self.name} → {dev_path}")
             return True
         except Exception as e:
             print(f"[VPad] Failed to create {self.name}: {e}")
