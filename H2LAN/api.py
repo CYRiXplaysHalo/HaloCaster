@@ -1202,6 +1202,86 @@ async def websocket_endpoint(ws: WebSocket):
                 await ws.send_text(json.dumps({"event": "pong"}))
             elif msg.get("type") == "report_ping":
                 pass  # Ignored — only engine client-to-host ping matters
+
+            # --- Private lobby management via WS ---
+            elif msg.get("type") == "private_lobby_create":
+                info = ws_user_info.get(ws)
+                if not info:
+                    continue
+                password = (msg.get("password") or "").strip()
+                if not password:
+                    continue
+                discord_id = info["discord_id"]
+                # Don't allow creating if already in a lobby
+                already = any(
+                    any(p["user_id"] == discord_id for p in lb["players"])
+                    for lb in private_lobbies.values()
+                )
+                if already:
+                    continue
+                lobby_id = secrets.token_hex(6)
+                private_lobbies[lobby_id] = {
+                    "id": lobby_id,
+                    "host_id": discord_id,
+                    "host_name": info["username"],
+                    "password": password,
+                    "players": [{
+                        "user_id": discord_id,
+                        "username": info["username"],
+                        "emblem_url": info.get("emblem_url", ""),
+                    }],
+                }
+                await broadcast_full_state()
+
+            elif msg.get("type") == "private_lobby_join":
+                info = ws_user_info.get(ws)
+                if not info:
+                    continue
+                lobby_id = msg.get("lobby_id", "")
+                password = msg.get("password", "")
+                lobby = private_lobbies.get(lobby_id)
+                if not lobby:
+                    await ws.send_text(json.dumps({"event": "error", "data": {"message": "Lobby not found"}}))
+                    continue
+                if lobby["password"] != password:
+                    await ws.send_text(json.dumps({"event": "error", "data": {"message": "Wrong password"}}))
+                    continue
+                discord_id = info["discord_id"]
+                if any(p["user_id"] == discord_id for p in lobby["players"]):
+                    continue
+                lobby["players"].append({
+                    "user_id": discord_id,
+                    "username": info["username"],
+                    "emblem_url": info.get("emblem_url", ""),
+                })
+                await broadcast_full_state()
+
+            elif msg.get("type") == "private_lobby_leave":
+                info = ws_user_info.get(ws)
+                if not info:
+                    continue
+                discord_id = info["discord_id"]
+                for lid, lb in list(private_lobbies.items()):
+                    lb["players"] = [p for p in lb["players"] if p["user_id"] != discord_id]
+                    if not lb["players"]:
+                        del private_lobbies[lid]
+                await broadcast_full_state()
+
+            elif msg.get("type") == "private_lobby_destroy":
+                info = ws_user_info.get(ws)
+                if not info:
+                    continue
+                lobby_id = msg.get("lobby_id", "")
+                lobby = private_lobbies.get(lobby_id)
+                if not lobby:
+                    continue
+                discord_id = info["discord_id"]
+                # Only players IN the lobby can destroy it
+                in_lobby = any(p["user_id"] == discord_id for p in lobby["players"])
+                if not in_lobby:
+                    continue
+                del private_lobbies[lobby_id]
+                await broadcast_full_state()
     except WebSocketDisconnect:
         pass
     except Exception:

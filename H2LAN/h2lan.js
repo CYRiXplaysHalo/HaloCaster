@@ -169,6 +169,12 @@
         ".h2lan-mm-join:hover { background:rgba(46,204,113,0.25); }" +
         ".h2lan-mm-leave, .h2lan-pm-leave { width:100%; padding:6px; margin-top:6px; border-radius:4px; border:1px solid rgba(231,76,60,0.3); background:rgba(231,76,60,0.1); color:#e74c3c; font-family:'Orbitron',sans-serif; font-size:9px; font-weight:500; letter-spacing:1px; cursor:pointer; transition:all 0.2s; }" +
         ".h2lan-mm-leave:hover, .h2lan-pm-leave:hover { background:rgba(231,76,60,0.25); }" +
+        ".h2lan-pm-actions { display:flex; gap:6px; margin-top:6px; }" +
+        ".h2lan-pm-actions button { flex:1; padding:6px; border-radius:4px; font-family:'Orbitron',sans-serif; font-size:9px; font-weight:500; letter-spacing:1px; cursor:pointer; transition:all 0.2s; }" +
+        ".h2lan-pm-actions .h2lan-pm-leave { margin-top:0; border:1px solid rgba(0,217,255,0.3); background:rgba(0,217,255,0.1); color:var(--primary-color); }" +
+        ".h2lan-pm-actions .h2lan-pm-leave:hover { background:rgba(0,217,255,0.25); }" +
+        ".h2lan-pm-destroy { border:1px solid rgba(231,76,60,0.3); background:rgba(231,76,60,0.1); color:#e74c3c; }" +
+        ".h2lan-pm-destroy:hover { background:rgba(231,76,60,0.25); }" +
         ".h2lan-mm-empty { color:var(--text-muted); font-size:11px; font-style:italic; padding:4px 0; }" +
         ".h2lan-mm-pw { display:flex; gap:6px; margin-top:6px; }" +
         ".h2lan-mm-pw input { flex:1; background:var(--background-dark); border:1px solid var(--border-color); border-radius:4px; color:var(--text-primary); font-family:'Overpass',sans-serif; font-size:11px; padding:5px 8px; outline:none; }" +
@@ -763,7 +769,9 @@
         ws.onopen = function() {};
         ws.onmessage = function(e) {
             var msg = JSON.parse(e.data);
-            if (msg.event === "state") {
+            if (msg.event === "error") {
+                alert((msg.data && msg.data.message) || "Error");
+            } else if (msg.event === "state") {
                 var d = msg.data || {};
                 if (d.online_users) {
                     onlineUsers = d.online_users;
@@ -868,64 +876,27 @@
         }
     }
 
+    function wsSend(obj) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(obj));
+        }
+    }
+
     function createPrivateMatch(password) {
-        fetch("/api/private-match/create", {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({password: password})
-        }).then(function(r) {
-            if (!r.ok) {
-                return r.text().then(function(t) {
-                    var msg = "Server error " + r.status;
-                    try { var j = JSON.parse(t); msg = j.detail || j.error || msg; } catch(e) {}
-                    throw new Error(msg);
-                });
-            }
-            return r.json();
-        }).then(function(d) {
-            if (d.ok) {
-                myLobbyId = d.lobby_id;
-                renderPrivateMatch();
-            } else {
-                alert(d.error || d.detail || "Failed to create lobby");
-            }
-        }).catch(function(err) {
-            alert(err.message || "Failed to create lobby");
-        });
+        wsSend({type: "private_lobby_create", password: password});
     }
 
     function joinPrivateLobby(lobbyId, password) {
-        fetch("/api/private-match/join", {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({lobby_id: lobbyId, password: password})
-        }).then(function(r) { return r.json(); }).then(function(d) {
-            if (d.ok) {
-                myLobbyId = lobbyId;
-                renderPrivateMatch();
-            } else {
-                alert(d.error || d.detail || "Failed to join lobby");
-            }
-        }).catch(function() {
-            alert("Failed to join lobby");
-        });
+        wsSend({type: "private_lobby_join", lobby_id: lobbyId, password: password});
     }
 
     function leavePrivateLobby() {
-        fetch("/api/private-match/leave", {
-            method: "POST",
-            headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({})
-        }).then(function(r) { return r.json(); }).then(function(d) {
-            if (d.ok) {
-                myLobbyId = null;
-                renderPrivateMatch();
-            } else {
-                alert(d.error || d.detail || "Failed to leave lobby");
-            }
-        }).catch(function() {
-            alert("Failed to leave lobby");
-        });
+        wsSend({type: "private_lobby_leave"});
+    }
+
+    function destroyPrivateLobby(lobbyId) {
+        if (!confirm("Are you sure you want to destroy this lobby?")) return;
+        wsSend({type: "private_lobby_destroy", lobby_id: lobbyId});
     }
 
     function renderPrivateMatch() {
@@ -978,11 +949,10 @@
                     html += '<span class="vname">' + esc(lpl.username) + '</span>';
                     html += '</div>';
                 }
-                if (isHost) {
-                    html += '<button type="button" class="h2lan-pm-leave" data-lobby="' + esc(lb.id) + '">CLOSE LOBBY</button>';
-                } else {
-                    html += '<button type="button" class="h2lan-pm-leave" data-lobby="' + esc(lb.id) + '">LEAVE LOBBY</button>';
-                }
+                html += '<div class="h2lan-pm-actions">';
+                html += '<button type="button" class="h2lan-pm-leave" data-lobby="' + esc(lb.id) + '">LEAVE</button>';
+                html += '<button type="button" class="h2lan-pm-destroy" data-lobby="' + esc(lb.id) + '">DESTROY</button>';
+                html += '</div>';
             } else if (!myLobbyId) {
                 html += '<div class="h2lan-lobby-pw">';
                 html += '<input type="text" placeholder="Password" data-lobby="' + esc(lb.id) + '">';
@@ -1026,12 +996,21 @@
             });
         }
 
-        // Bind lobby leave/close buttons
+        // Bind lobby leave buttons
         var lobbyLeaveBtns = el.querySelectorAll(".h2lan-pm-leave");
         for (var ll = 0; ll < lobbyLeaveBtns.length; ll++) {
             lobbyLeaveBtns[ll].addEventListener("click", function(e) {
                 e.stopPropagation();
                 leavePrivateLobby();
+            });
+        }
+
+        // Bind lobby destroy buttons
+        var lobbyDestroyBtns = el.querySelectorAll(".h2lan-pm-destroy");
+        for (var ld = 0; ld < lobbyDestroyBtns.length; ld++) {
+            lobbyDestroyBtns[ld].addEventListener("click", function(e) {
+                e.stopPropagation();
+                destroyPrivateLobby(this.getAttribute("data-lobby"));
             });
         }
 
