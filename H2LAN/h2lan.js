@@ -199,6 +199,8 @@
         ".h2lan-lobby-pw input { flex:1; background:var(--background-dark); border:1px solid var(--border-color); border-radius:4px; color:var(--text-primary); font-family:'Overpass',sans-serif; font-size:10px; padding:4px 6px; outline:none; }" +
         ".h2lan-lobby-pw input:focus { border-color:var(--primary-color); }" +
         ".h2lan-lobby-pw button { padding:4px 10px; border-radius:4px; border:1px solid rgba(46,204,113,0.3); background:rgba(46,204,113,0.1); color:#2ecc71; font-family:'Orbitron',sans-serif; font-size:8px; font-weight:500; letter-spacing:1px; cursor:pointer; }" +
+        ".h2lan-lobby-pw input.pw-flash { animation:h2lan-pw-flash 0.15s ease-in-out 6; }" +
+        "@keyframes h2lan-pw-flash { 0%,100% { border-color:var(--border-color); background:var(--background-dark); } 50% { border-color:var(--team-red); background:rgba(231,76,60,0.15); } }" +
         // Per-user mute
         ".h2lan-voice-row .vname, .h2lan-engine .ename { cursor:pointer; }" +
         ".h2lan-voice-row .vname:hover, .h2lan-engine .ename:hover { color:var(--primary-color); }" +
@@ -348,6 +350,7 @@
     var privateLobbies = [];
     var myLobbyId = null;  // lobby ID if we're in one
     var lobbyPlayersExpanded = {};  // lobby_id -> true/false
+    var lastJoinLobbyId = null;  // track last lobby join attempt for error flash
 
     // --- Toggle ---
     document.getElementById("h2lan-toggle").addEventListener("click", function() {
@@ -780,7 +783,19 @@
         ws.onmessage = function(e) {
             var msg = JSON.parse(e.data);
             if (msg.event === "error") {
-                alert((msg.data && msg.data.message) || "Error");
+                var errMsg = (msg.data && msg.data.message) || "Error";
+                if (errMsg === "Wrong password" && lastJoinLobbyId) {
+                    var pwField = document.querySelector('.h2lan-lobby-pw input[data-lobby="' + lastJoinLobbyId + '"]');
+                    if (pwField) {
+                        pwField.classList.remove("pw-flash");
+                        void pwField.offsetWidth;
+                        pwField.classList.add("pw-flash");
+                        pwField.addEventListener("animationend", function() { pwField.classList.remove("pw-flash"); }, {once: true});
+                    }
+                    lastJoinLobbyId = null;
+                } else {
+                    alert(errMsg);
+                }
             } else if (msg.event === "state") {
                 var d = msg.data || {};
                 if (d.online_users) {
@@ -897,6 +912,7 @@
     }
 
     function joinPrivateLobby(lobbyId, password) {
+        lastJoinLobbyId = lobbyId;
         wsSend({type: "private_lobby_join", lobby_id: lobbyId, password: password});
     }
 
