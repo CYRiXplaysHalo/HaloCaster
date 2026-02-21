@@ -776,7 +776,9 @@ async def private_match_create(request: Request):
         raise HTTPException(401, "Invalid session")
 
     body = await request.json()
-    password = body.get("password", "")
+    password = body.get("password", "").strip()
+    if not password:
+        return {"ok": False, "error": "Password is required"}
     discord_id = payload["sub"]
     username = payload.get("username", "")
 

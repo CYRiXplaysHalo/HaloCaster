@@ -950,7 +950,7 @@
                 // Create form (only if not already in a lobby)
                 if (!myLobbyId) {
                     html += '<div class="h2lan-mm-pw">';
-                    html += '<input type="text" id="h2lan-pm-password" placeholder="Password (optional)">';
+                    html += '<input type="text" id="h2lan-pm-password" placeholder="Set password">';
                     html += '<button class="h2lan-mm-create" id="h2lan-pm-create">CREATE</button>';
                     html += '</div>';
                 }
@@ -961,7 +961,6 @@
                     var isHost = (user && lb.host_id === user.discord_id);
                     html += '<div class="h2lan-lobby">';
                     html += '<div class="h2lan-lobby-host">';
-                    if (lb.has_password) html += '<span class="h2lan-lobby-lock">&#128274;</span>';
                     html += esc(lb.host_name) + "'s Lobby";
                     html += '<span class="h2lan-mm-badge">' + lb.players.length + '</span>';
                     html += '</div>';
@@ -981,15 +980,11 @@
                             html += '<button class="h2lan-mm-leave" data-lobby="' + esc(lb.id) + '">LEAVE LOBBY</button>';
                         }
                     } else if (!myLobbyId) {
-                        // Join form
-                        if (lb.has_password) {
-                            html += '<div class="h2lan-lobby-pw">';
-                            html += '<input type="text" placeholder="Password" data-lobby="' + esc(lb.id) + '">';
-                            html += '<button data-lobby="' + esc(lb.id) + '">JOIN</button>';
-                            html += '</div>';
-                        } else {
-                            html += '<button class="h2lan-mm-join" data-lobby="' + esc(lb.id) + '">JOIN LOBBY</button>';
-                        }
+                        // Join form — password always required
+                        html += '<div class="h2lan-lobby-pw">';
+                        html += '<input type="text" placeholder="Password" data-lobby="' + esc(lb.id) + '">';
+                        html += '<button data-lobby="' + esc(lb.id) + '">JOIN</button>';
+                        html += '</div>';
                     }
                     html += '</div>';
                 }
@@ -1083,6 +1078,7 @@
                 e.stopPropagation();
                 var pw = document.getElementById("h2lan-pm-password");
                 var password = pw ? pw.value.trim() : "";
+                if (!password) { if (pw) pw.focus(); return; }
                 createPrivateMatch(password);
             });
         }
