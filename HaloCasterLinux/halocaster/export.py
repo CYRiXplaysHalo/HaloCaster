@@ -1,5 +1,6 @@
 """
 Export functionality - XLSX for final stats, CSV for live/theater
+Matches Windows HaloCaster export format exactly.
 """
 
 import os
@@ -13,6 +14,41 @@ from openpyxl.utils import get_column_letter
 from .stats import GameState, PlayerStats, VariantInfo
 from .offsets import WEAPONS
 from .player_tracker import PlayerMovementData, MovementRecord
+
+
+# Windows weapon_list (23 weapons) — must match xls_generator.cs exactly
+WINDOWS_WEAPON_LIST = [
+    "magnum", "plasma pistol", "needler", "SMG", "plasma rifle",
+    "battle rifle", "carbine", "shotgun", "sniper rifle", "beam rifle",
+    "brute plasma rifle", "rocket launcher", "fuel rod", "brute shot",
+    "unused 1", "sentinal beam", "unused 2", "energy sword",
+    "frag grenade", "plasma grenade", "flag", "bomb", "oddball",
+]
+
+# Map Linux weapon names (from offsets.py WEAPONS) to Windows names
+_WEAPON_NAME_MAP = {
+    "Magnum": "magnum",
+    "Plasma Pistol": "plasma pistol",
+    "Needler": "needler",
+    "SMG": "SMG",
+    "Plasma Rifle": "plasma rifle",
+    "Battle Rifle": "battle rifle",
+    "Carbine": "carbine",
+    "Shotgun": "shotgun",
+    "Sniper Rifle": "sniper rifle",
+    "Beam Rifle": "beam rifle",
+    "Brute Plasma Rifle": "brute plasma rifle",
+    "Rocket Launcher": "rocket launcher",
+    "Fuel Rod": "fuel rod",
+    "Brute Shot": "brute shot",
+    "Sentinel Beam": "sentinal beam",
+    "Energy Sword": "energy sword",
+    "Frag Grenade": "frag grenade",
+    "Plasma Grenade": "plasma grenade",
+    "Flag Melee": "flag",
+    "Bomb Melee": "bomb",
+    "Ball Melee": "oddball",
+}
 
 
 class StatsExporter:
@@ -31,12 +67,20 @@ class StatsExporter:
         game_type = variant.game_type_name.replace(' ', '_') if variant.game_type_name else "game"
         return f"{timestamp}_{map_name}_{game_type}.{extension}"
 
+    def _get_weapon_stats_by_windows_name(self, player: PlayerStats, windows_name: str):
+        """Look up player weapon stats by Windows weapon name."""
+        for linux_name, ws in player.weapons.items():
+            mapped = _WEAPON_NAME_MAP.get(linux_name, linux_name.lower())
+            if mapped == windows_name:
+                return ws
+        return None
+
     # =========================================================================
     #                           XLSX EXPORT (Final Stats)
     # =========================================================================
 
     def export_xlsx(self, state: GameState, filename: Optional[str] = None) -> str:
-        """Export final game stats to XLSX"""
+        """Export final game stats to XLSX — matches Windows format"""
         if not filename:
             filename = self._generate_filename(state.variant, "xlsx")
         elif not filename.endswith('.xlsx'):
@@ -45,10 +89,11 @@ class StatsExporter:
         filepath = os.path.join(self.output_dir, filename)
         wb = Workbook()
 
-        # Create sheets
+        # Create sheets — same order as Windows
         self._create_details_sheet(wb, state.variant)
-        self._create_scoreboard_sheet(wb, state.players)
-        self._create_weapons_sheet(wb, state.players)
+        self._create_post_game_report_sheet(wb, state.players)
+        self._create_game_statistics_sheet(wb, state.players)
+        self._create_weapon_statistics_sheet(wb, state.players)
 
         # Remove default sheet if empty
         if 'Sheet' in wb.sheetnames and len(wb.sheetnames) > 1:
@@ -81,14 +126,25 @@ class StatsExporter:
         return filepath
 
     def _create_details_sheet(self, wb: Workbook, variant: VariantInfo):
-        """Create game details sheet"""
+        """Create game details sheet — matches Windows format"""
         ws = wb.create_sheet("Game Details", 0)
 
-        headers = ["Game Type", "Variant Name", "Map Name", "Duration"]
+        headers = ["Game Type", "Variant Name", "Map Name",
+                    "Start Time", "End Time", "Duration"]
+
+        start_str = ""
+        end_str = ""
+        if variant.start_time:
+            start_str = variant.start_time.strftime("%m/%d/%Y %I:%M %p")
+        if variant.end_time:
+            end_str = variant.end_time.strftime("%m/%d/%Y %I:%M %p")
+
         values = [
             variant.game_type_name,
             variant.name,
             variant.map_name,
+            start_str,
+            end_str,
             variant.duration_str
         ]
 
@@ -105,15 +161,72 @@ class StatsExporter:
 
         # Auto-width columns
         for col in range(1, len(headers) + 1):
-            ws.column_dimensions[get_column_letter(col)].width = 15
+            ws.column_dimensions[get_column_letter(col)].width = 18
 
-    def _create_scoreboard_sheet(self, wb: Workbook, players: List[PlayerStats]):
-        """Create main scoreboard sheet"""
-        ws = wb.create_sheet("Scoreboard")
+    def _create_post_game_report_sheet(self, wb: Workbook, players: List[PlayerStats]):
+        """Create Post Game Report sheet — matches Windows format exactly"""
+        ws = wb.create_sheet("Post Game Report")
 
         headers = [
-            "Player", "Team", "Kills", "Deaths", "Assists", "K/D", "K/D/A",
-            "Suicides", "Betrayals", "Best Spree", "Headshots", "Accuracy %"
+            "name", "place", "score", "kills", "deaths", "assists",
+            "kda", "suicides", "team", "shots_fired", "shots_hit",
+            "accuracy", "head_shots"
+        ]
+
+        # Header row
+        for col, header in enumerate(headers, 1):
+            cell = ws.cell(row=1, column=col, value=header)
+            cell.font = Font(bold=True)
+            cell.fill = PatternFill(start_color="4472C4", fill_type="solid")
+            cell.font = Font(bold=True, color="FFFFFF")
+
+        # Sort players by kills descending for placement
+        sorted_players = sorted(players, key=lambda p: p.game.kills, reverse=True)
+
+        # Data rows
+        for row, player in enumerate(sorted_players, 2):
+            kda = 0.0
+            if player.game.deaths > 0:
+                kda = round((player.game.kills + player.game.assists) / player.game.deaths, 3)
+            else:
+                kda = float(player.game.kills + player.game.assists)
+
+            accuracy = 0.0
+            if player.total_shots_fired > 0:
+                accuracy = round((player.total_shots_hit / player.total_shots_fired) * 100, 2)
+
+            ws.cell(row=row, column=1, value=player.name)
+            ws.cell(row=row, column=2, value=row - 1)  # place (1-based rank)
+            ws.cell(row=row, column=3, value=player.game.kills)  # score
+            ws.cell(row=row, column=4, value=player.game.kills)
+            ws.cell(row=row, column=5, value=player.game.deaths)
+            ws.cell(row=row, column=6, value=player.game.assists)
+            ws.cell(row=row, column=7, value=kda)
+            ws.cell(row=row, column=8, value=player.game.suicides)
+            ws.cell(row=row, column=9, value=player.team_name)
+            ws.cell(row=row, column=10, value=player.total_shots_fired)
+            ws.cell(row=row, column=11, value=player.total_shots_hit)
+            ws.cell(row=row, column=12, value=accuracy)
+            ws.cell(row=row, column=13, value=player.total_headshots)
+
+        # Auto-width
+        for col in range(1, len(headers) + 1):
+            ws.column_dimensions[get_column_letter(col)].width = 12
+
+    def _create_game_statistics_sheet(self, wb: Workbook, players: List[PlayerStats]):
+        """Create Game Statistics sheet — matches Windows format exactly"""
+        ws = wb.create_sheet("Game Statistics")
+
+        headers = [
+            "Player", "Emblem URL",
+            "kills", "assists", "deaths", "headshots",
+            "betrayals", "suicides", "best_spree", "total_time_alive",
+            "ctf_scores", "ctf_flag_steals", "ctf_flag_saves", "ctf_unkown",
+            "assault_score", "assault_bomber_kills", "assault_bomb_grabbed",
+            "oddball_score", "oddball_ball_kills", "oddball_carried_kills",
+            "koth_kills_as_king", "koth_kings_killed",
+            "juggernauts_killed", "kills_as_juggernaut", "juggernaut_time",
+            "territories_taken", "territories_lost"
         ]
 
         # Header row
@@ -125,34 +238,59 @@ class StatsExporter:
 
         # Data rows
         for row, player in enumerate(players, 2):
+            g = player.game
             ws.cell(row=row, column=1, value=player.name)
-            ws.cell(row=row, column=2, value=player.team_name)
-            ws.cell(row=row, column=3, value=player.game.kills)
-            ws.cell(row=row, column=4, value=player.game.deaths)
-            ws.cell(row=row, column=5, value=player.game.assists)
-            ws.cell(row=row, column=6, value=player.kd_ratio)
-            ws.cell(row=row, column=7, value=player.kda_ratio)
-            ws.cell(row=row, column=8, value=player.game.suicides)
-            ws.cell(row=row, column=9, value=player.game.betrayals)
-            ws.cell(row=row, column=10, value=player.game.best_spree)
-            ws.cell(row=row, column=11, value=player.total_headshots)
-            ws.cell(row=row, column=12, value=player.accuracy)
+            ws.cell(row=row, column=2, value=player.emblem.get_url())
+            ws.cell(row=row, column=3, value=g.kills)
+            ws.cell(row=row, column=4, value=g.assists)
+            ws.cell(row=row, column=5, value=g.deaths)
+            ws.cell(row=row, column=6, value=player.total_headshots)
+            ws.cell(row=row, column=7, value=g.betrayals)
+            ws.cell(row=row, column=8, value=g.suicides)
+            ws.cell(row=row, column=9, value=g.best_spree)
+            ws.cell(row=row, column=10, value=g.time_alive)
+            ws.cell(row=row, column=11, value=g.ctf_scores)
+            ws.cell(row=row, column=12, value=g.ctf_flag_steals)
+            ws.cell(row=row, column=13, value=g.ctf_flag_saves)
+            ws.cell(row=row, column=14, value=g.ctf_unknown)
+            ws.cell(row=row, column=15, value=g.assault_score)
+            ws.cell(row=row, column=16, value=g.assault_bomber_kills)
+            ws.cell(row=row, column=17, value=g.assault_bomb_grabbed)
+            ws.cell(row=row, column=18, value=g.oddball_score)
+            ws.cell(row=row, column=19, value=g.oddball_ball_kills)
+            ws.cell(row=row, column=20, value=g.oddball_carried_kills)
+            ws.cell(row=row, column=21, value=g.koth_kills_as_king)
+            ws.cell(row=row, column=22, value=g.koth_kings_killed)
+            ws.cell(row=row, column=23, value=g.juggernauts_killed)
+            ws.cell(row=row, column=24, value=g.kills_as_juggernaut)
+            ws.cell(row=row, column=25, value=g.juggernaut_time)
+            ws.cell(row=row, column=26, value=g.territories_taken)
+            ws.cell(row=row, column=27, value=g.territories_lost)
 
         # Auto-width
-        for col in range(1, len(headers) + 1):
-            ws.column_dimensions[get_column_letter(col)].width = 12
+        ws.column_dimensions['A'].width = 15
+        ws.column_dimensions['B'].width = 80
+        for col in range(3, len(headers) + 1):
+            ws.column_dimensions[get_column_letter(col)].width = 14
 
-    def _create_weapons_sheet(self, wb: Workbook, players: List[PlayerStats]):
-        """Create weapons sheet"""
-        ws = wb.create_sheet("Weapons")
+    def _create_weapon_statistics_sheet(self, wb: Workbook, players: List[PlayerStats]):
+        """Create Weapon Statistics sheet — matches Windows format exactly"""
+        ws = wb.create_sheet("Weapon Statistics")
 
-        # Build headers
-        base_headers = ["Player"]
-        for weapon in WEAPONS[:20]:  # Top 20 weapons
-            base_headers.extend([f"{weapon} K", f"{weapon} HS"])
+        # Build headers matching Windows: Player, then 6 columns per weapon
+        headers = ["Player"]
+        for weapon in WINDOWS_WEAPON_LIST:
+            headers.extend([
+                f"{weapon} kills",
+                f"{weapon} headshot kills",
+                f"{weapon} deaths",
+                f"{weapon} suicide",
+                f"{weapon} shots fired",
+                f"{weapon} shots hit",
+            ])
 
         # Header row
-        for col, header in enumerate(base_headers, 1):
+        for col, header in enumerate(headers, 1):
             cell = ws.cell(row=1, column=col, value=header)
             cell.font = Font(bold=True, size=9)
             if col > 1:
@@ -163,19 +301,23 @@ class StatsExporter:
         for row, player in enumerate(players, 2):
             ws.cell(row=row, column=1, value=player.name)
             col = 2
-            for weapon in WEAPONS[:20]:
-                ws_data = player.weapons.get(weapon)
+            for weapon in WINDOWS_WEAPON_LIST:
+                ws_data = self._get_weapon_stats_by_windows_name(player, weapon)
                 if ws_data:
                     ws.cell(row=row, column=col, value=ws_data.kills)
                     ws.cell(row=row, column=col + 1, value=ws_data.headshots)
+                    ws.cell(row=row, column=col + 2, value=ws_data.deaths)
+                    ws.cell(row=row, column=col + 3, value=ws_data.suicide)
+                    ws.cell(row=row, column=col + 4, value=ws_data.shots_fired)
+                    ws.cell(row=row, column=col + 5, value=ws_data.shots_hit)
                 else:
-                    ws.cell(row=row, column=col, value=0)
-                    ws.cell(row=row, column=col + 1, value=0)
-                col += 2
+                    for i in range(6):
+                        ws.cell(row=row, column=col + i, value=0)
+                col += 6
 
         # Auto-width
         ws.column_dimensions['A'].width = 15
-        for col in range(2, len(base_headers) + 1):
+        for col in range(2, len(headers) + 1):
             ws.column_dimensions[get_column_letter(col)].width = 8
 
     def _create_identity_sheet(self, wb: Workbook, players: List[PlayerStats]):
