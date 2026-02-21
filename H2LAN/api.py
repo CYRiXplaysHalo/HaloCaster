@@ -1269,6 +1269,7 @@ async def ws_engine(ws: WebSocket):
                 pass
 
         engine_connections[discord_id] = ec
+        recent_web_users.pop(discord_id, None)  # Clear grace period on engine reconnect
         print(f"[ws/engine] Engine connected: {username} ({discord_id}) mode={mode}", flush=True)
         await broadcast_full_state()
 
@@ -1338,6 +1339,17 @@ async def ws_engine(ws: WebSocket):
             if engine_connections[ec.discord_id] is ec:
                 del engine_connections[ec.discord_id]
                 print(f"[ws/engine] Engine removed: {ec.username} ({ec.discord_id})", flush=True)
+                # Grace period: keep engine-only users visible so UI doesn't flicker
+                still_has_browser = any(
+                    info["discord_id"] == ec.discord_id for info in ws_user_info.values()
+                )
+                if not still_has_browser and ec.discord_id not in recent_web_users:
+                    recent_web_users[ec.discord_id] = {
+                        "username": ec.username,
+                        "emblem_url": "",
+                        "ping": 0,
+                        "disconnected_at": time.time(),
+                    }
                 await broadcast_full_state()
 
 

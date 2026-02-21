@@ -909,6 +909,22 @@
         section.style.display = "";
 
         var el = document.getElementById("h2lan-mm-content");
+
+        // Preserve password input state across re-renders
+        var oldPw = document.getElementById("h2lan-pm-password");
+        var savedPwValue = oldPw ? oldPw.value : "";
+        var savedPwFocused = oldPw && document.activeElement === oldPw;
+        // Also preserve lobby password inputs
+        var savedLobbyPw = {};
+        var oldLobbyPwInputs = el.querySelectorAll(".h2lan-lobby-pw input[data-lobby]");
+        for (var lpi = 0; lpi < oldLobbyPwInputs.length; lpi++) {
+            var lobbyId = oldLobbyPwInputs[lpi].getAttribute("data-lobby");
+            savedLobbyPw[lobbyId] = {
+                value: oldLobbyPwInputs[lpi].value,
+                focused: document.activeElement === oldLobbyPwInputs[lpi]
+            };
+        }
+
         var html = '<div class="h2lan-mm-list">';
 
         for (var i = 0; i < PLAYLISTS.length; i++) {
@@ -1007,6 +1023,19 @@
         html += '</div>';
 
         el.innerHTML = html;
+
+        // Restore password input state after re-render
+        var newPw = document.getElementById("h2lan-pm-password");
+        if (newPw && savedPwValue) newPw.value = savedPwValue;
+        if (newPw && savedPwFocused) newPw.focus();
+        var newLobbyPwInputs = el.querySelectorAll(".h2lan-lobby-pw input[data-lobby]");
+        for (var rlpi = 0; rlpi < newLobbyPwInputs.length; rlpi++) {
+            var rlid = newLobbyPwInputs[rlpi].getAttribute("data-lobby");
+            if (savedLobbyPw[rlid]) {
+                if (savedLobbyPw[rlid].value) newLobbyPwInputs[rlpi].value = savedLobbyPw[rlid].value;
+                if (savedLobbyPw[rlid].focused) newLobbyPwInputs[rlpi].focus();
+            }
+        }
 
         // Bind name click handlers for muting
         var mmNames = el.querySelectorAll(".vname[data-uid]");
