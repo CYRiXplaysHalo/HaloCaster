@@ -14,6 +14,7 @@ is cloned from a template and started to host the game.
 
 import time
 import asyncio
+import random
 import logging
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
@@ -86,32 +87,16 @@ class Series:
         }
 
 
-def balance_teams(players: List[QueuePlayer], team_size: int):
-    """Balance players into two teams by MMR.
+def random_teams(players: List[QueuePlayer], team_size: int):
+    """Randomly assign players to two teams.
 
-    Sorts by MMR descending, then alternates picks (snake draft)
-    so the two teams end up with similar total MMR.
-
+    Shuffles the player list and splits evenly.
     Returns (red_team, blue_team) as lists of QueuePlayer.
     """
-    sorted_players = sorted(players, key=lambda p: p.mmr, reverse=True)
-    red = []
-    blue = []
-
-    for i, player in enumerate(sorted_players):
-        # Snake draft: 0->red, 1->blue, 2->blue, 3->red, ...
-        round_idx = i // 2
-        if i % 2 == 0:
-            if len(red) < team_size:
-                red.append(player)
-            else:
-                blue.append(player)
-        else:
-            if len(blue) < team_size:
-                blue.append(player)
-            else:
-                red.append(player)
-
+    shuffled = list(players)
+    random.shuffle(shuffled)
+    red = shuffled[:team_size]
+    blue = shuffled[team_size:team_size * 2]
     return red, blue
 
 
@@ -234,12 +219,15 @@ class MatchmakingEngine:
                 log.info(f"[Queue] Swept {removed} expired from {name}")
 
     def create_private_match(self, playlist: str,
-                             players: List[QueuePlayer]) -> Series:
+                             red_players: List[QueuePlayer],
+                             blue_players: List[QueuePlayer]) -> Series:
         """Create a private (unranked) match from a lobby.
-        Called when a private match host starts the game."""
-        series = self._create_series(playlist, players, "PRIVATE")
+        Teams are pre-assigned by the lobby host/players."""
+        series = self._create_series_from_teams(
+            playlist, red_players, blue_players, "PRIVATE"
+        )
         log.info(f"[Match] Private match created: {series.series_id} "
-                 f"({len(players)} players)")
+                 f"(Red: {len(red_players)}, Blue: {len(blue_players)})")
 
         if self._on_match_ready:
             asyncio.ensure_future(self._on_match_ready(series))
@@ -249,13 +237,28 @@ class MatchmakingEngine:
     def _create_series(self, playlist: str,
                        players: List[QueuePlayer],
                        match_type: str) -> Series:
-        """Create a Series with balanced teams."""
+        """Create a Series with random teams (for ranked queue pops)."""
         self._series_counter += 1
         cfg = PLAYLISTS.get(playlist, {"team_size": len(players) // 2})
         team_size = cfg.get("team_size", len(players) // 2)
 
-        red, blue = balance_teams(players, team_size)
+        red, blue = random_teams(players, team_size)
 
+        return self._build_series(playlist, red, blue, match_type)
+
+    def _create_series_from_teams(self, playlist: str,
+                                   red: List[QueuePlayer],
+                                   blue: List[QueuePlayer],
+                                   match_type: str) -> Series:
+        """Create a Series with pre-assigned teams (for private matches)."""
+        self._series_counter += 1
+        return self._build_series(playlist, red, blue, match_type)
+
+    def _build_series(self, playlist: str,
+                      red: List[QueuePlayer],
+                      blue: List[QueuePlayer],
+                      match_type: str) -> Series:
+        """Build a Series object from red/blue team lists."""
         series = Series(
             series_id=f"series-{self._series_counter}",
             series_label=f"Series #{self._series_counter}",
