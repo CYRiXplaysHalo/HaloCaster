@@ -608,6 +608,9 @@
                     privateLobbies = d.private_lobbies;
                     updateMyLobby();
                 }
+                if (d.halocaster && window.updateLiveMatches) {
+                    window.updateLiveMatches(d.halocaster);
+                }
                 renderMatchmaking();
             }
         };

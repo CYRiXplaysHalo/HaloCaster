@@ -8,13 +8,16 @@ Server-routed Discord OAuth: exe opens browser -> spartanlounge.gg -> Discord
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request, HTTPException
 from fastapi.responses import RedirectResponse, HTMLResponse, JSONResponse
-from typing import Dict, Set
+from typing import Dict, Set, List
 import json
 import os
 import asyncio
 import secrets
 import logging
 import urllib.parse
+import time
+
+import aiohttp
 
 from auth import (
     exchange_code, get_discord_user,
@@ -73,6 +76,13 @@ ws_user_info: Dict[WebSocket, dict] = {}  # authenticated WS -> {discord_id, use
 private_lobbies: Dict[str, dict] = {}  # lobby_id -> {id, host_id, host_name, password, players: [{user_id, username, emblem_url}]}
 
 
+# --- HaloCaster live game state (received from ws_server.py:9090) ---
+HALOCASTER_WS_URL = os.environ.get("HALOCASTER_WS_URL", "ws://127.0.0.1:9090/ws")
+
+halocaster_servers: Dict[str, dict] = {}   # slot -> {host, map, player_names, scoreboard, killfeed, ...}
+halocaster_killfeed: List[dict] = []       # global killfeed (last 50 events)
+
+
 class EngineConnection:
     __slots__ = ("ws", "discord_id", "username", "mode", "state", "public_ip")
 
@@ -89,6 +99,84 @@ class EngineConnection:
 async def startup():
     init_db()
     asyncio.create_task(periodic_broadcast())
+    asyncio.create_task(halocaster_ws_client())
+
+
+async def halocaster_ws_client():
+    """Connect to ws_server.py and receive live game data from HaloCaster dedis."""
+    global halocaster_servers, halocaster_killfeed
+    while True:
+        try:
+            async with aiohttp.ClientSession() as session:
+                log.info(f"[HaloCaster] Connecting to {HALOCASTER_WS_URL}")
+                async with session.ws_connect(HALOCASTER_WS_URL, heartbeat=30, timeout=10) as ws:
+                    log.info("[HaloCaster] Connected to ws_server")
+                    async for msg in ws:
+                        if msg.type == aiohttp.WSMsgType.TEXT:
+                            try:
+                                data = json.loads(msg.data)
+                                msg_type = data.get("type", "")
+
+                                if msg_type == "init":
+                                    # Full state of all active servers
+                                    halocaster_servers = data.get("servers", {})
+
+                                elif msg_type == "server_added":
+                                    sid = str(data.get("server_id", ""))
+                                    if sid:
+                                        halocaster_servers[sid] = data.get("server", {})
+
+                                elif msg_type == "server_removed":
+                                    sid = str(data.get("server_id", ""))
+                                    halocaster_servers.pop(sid, None)
+
+                                elif msg_type == "scoreboard":
+                                    sid = str(data.get("server_id", ""))
+                                    if sid and sid in halocaster_servers:
+                                        halocaster_servers[sid]["scoreboard"] = data.get("data", {})
+
+                                elif msg_type == "killfeed":
+                                    sid = str(data.get("server_id", ""))
+                                    kill_data = data.get("data", {})
+                                    kill_data["server_id"] = sid
+                                    kill_data["timestamp"] = time.time()
+                                    halocaster_killfeed.append(kill_data)
+                                    halocaster_killfeed = halocaster_killfeed[-50:]
+                                    # Also append to per-server killfeed
+                                    if sid and sid in halocaster_servers:
+                                        kf = halocaster_servers[sid].get("killfeed", [])
+                                        kf.append(kill_data)
+                                        halocaster_servers[sid]["killfeed"] = kf[-20:]
+
+                                elif msg_type == "game_data":
+                                    sid = str(data.get("server_id", ""))
+                                    if sid and sid in halocaster_servers:
+                                        gd = data.get("data", {})
+                                        halocaster_servers[sid]["game_data"] = gd
+                                        halocaster_servers[sid]["map"] = gd.get("map_name", gd.get("map", ""))
+                                        halocaster_servers[sid]["player_names"] = gd.get("player_names", [])
+
+                                elif msg_type == "game_end":
+                                    sid = str(data.get("server_id", ""))
+                                    if sid and sid in halocaster_servers:
+                                        halocaster_servers[sid]["scoreboard"] = {}
+                                        halocaster_servers[sid]["killfeed"] = []
+                                        halocaster_servers[sid]["game_data"] = {}
+
+                                elif msg_type == "server_status":
+                                    sid = str(data.get("server_id", ""))
+                                    if sid and sid in halocaster_servers:
+                                        halocaster_servers[sid]["connected"] = data.get("status") == "connected"
+
+                            except json.JSONDecodeError:
+                                pass
+                        elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                            break
+        except Exception as e:
+            log.warning(f"[HaloCaster] WS connection error: {e}")
+        # Reconnect after 5s
+        log.info("[HaloCaster] Reconnecting in 5s...")
+        await asyncio.sleep(5)
 
 
 def build_voice_participants_list():
@@ -121,6 +209,10 @@ def build_full_state():
     state["online_users"] = build_online_users_list()
     state["voice_participants"] = build_voice_participants_list()
     state["private_lobbies"] = build_private_lobbies_list()
+    state["halocaster"] = {
+        "servers": halocaster_servers,
+        "killfeed": halocaster_killfeed[-20:],
+    }
     return state
 
 
@@ -716,6 +808,15 @@ async def get_online_users():
 async def get_active_matches():
     return {
         sid: s.to_dict() for sid, s in engine.active_series.items()
+    }
+
+
+@app.get("/api/halocaster")
+async def get_halocaster():
+    """Get all active HaloCaster game servers with scoreboards and killfeeds."""
+    return {
+        "servers": halocaster_servers,
+        "killfeed": halocaster_killfeed[-20:],
     }
 
 
