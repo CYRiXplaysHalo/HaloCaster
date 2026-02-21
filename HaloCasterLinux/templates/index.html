@@ -317,6 +317,10 @@
                 <input type="checkbox" id="passLeaderCheck" onchange="togglePassLeader()">
                 <span>Pass Leader</span>
             </label>
+            <label class="toggle-label" title="All 4 bot pads strafe left/right and shoot every 1s">
+                <input type="checkbox" id="botStrafeCheck" onchange="toggleBotStrafe()">
+                <span>Bot Strafe</span>
+            </label>
         </div>
 
         <div class="game-info">
@@ -869,6 +873,27 @@
             }
         }
 
+        async function toggleBotStrafe() {
+            const enabled = document.getElementById('botStrafeCheck').checked;
+            try {
+                const resp = await fetch('/api/bot_strafe', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: enabled })
+                });
+                const data = await resp.json();
+                if (data.success) {
+                    debugLog(`Bot Strafe ${enabled ? 'enabled – all 4 pads strafing + shooting' : 'disabled'}`, enabled ? 'success' : 'info');
+                } else {
+                    debugLog('Bot Strafe failed: ' + (data.error || 'unknown'), 'error');
+                    document.getElementById('botStrafeCheck').checked = false;
+                }
+            } catch (e) {
+                debugLog('Failed to toggle bot strafe: ' + e.message, 'error');
+                document.getElementById('botStrafeCheck').checked = false;
+            }
+        }
+
         function updateIdentityTab(players) {
             const tbody = document.getElementById('identityBody');
             if (!players || players.length === 0) {
@@ -963,23 +988,26 @@
 
         async function loadToggleStates() {
             try {
-                const [dediResp, passLeaderResp, autoLaunchResp, snapshotResp, warmupResp] = await Promise.all([
+                const [dediResp, passLeaderResp, autoLaunchResp, snapshotResp, warmupResp, botStrafeResp] = await Promise.all([
                     fetch('/api/dedi_mode'),
                     fetch('/api/pass_leader'),
                     fetch('/api/auto_launch'),
                     fetch('/api/snapshot_mode'),
-                    fetch('/api/warmup_mode')
+                    fetch('/api/warmup_mode'),
+                    fetch('/api/bot_strafe')
                 ]);
                 const dediData = await dediResp.json();
                 const passLeaderData = await passLeaderResp.json();
                 const autoLaunchData = await autoLaunchResp.json();
                 const snapshotData = await snapshotResp.json();
                 const warmupData = await warmupResp.json();
+                const botStrafeData = await botStrafeResp.json();
                 document.getElementById('dediModeCheck').checked = dediData.dedi_mode;
                 document.getElementById('passLeaderCheck').checked = passLeaderData.pass_leader;
                 document.getElementById('autoLaunchCheck').checked = autoLaunchData.auto_launch;
                 document.getElementById('snapshotCheck').checked = snapshotData.snapshot_mode;
                 document.getElementById('warmupModeCheck').checked = warmupData.warmup_mode;
+                document.getElementById('botStrafeCheck').checked = botStrafeData.bot_strafe;
             } catch (e) {
                 console.error('Failed to load toggle states:', e);
             }

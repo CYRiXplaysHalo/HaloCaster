@@ -17,6 +17,7 @@ from .stats import GameState
 from .offsets import LifeCycle, Team
 from .config import Config
 from .sftp import SFTPUploader
+from .virtual_controllers import VirtualControllerManager, BotStrafe, KEYBOARD_MAP
 
 
 class HaloCasterWeb:
@@ -67,6 +68,11 @@ class HaloCasterWeb:
         # Pass leader mode (B...A...B...A loop) - load from config
         self._pass_leader = self.config.pass_leader
         self._pass_leader_thread = None
+
+        # Virtual Xbox 360 controllers (Bot Pad 1-4) + Bot Strafe
+        self._vpad_manager = VirtualControllerManager()
+        self._bot_strafe = BotStrafe(self._vpad_manager)
+        self._bot_strafe_enabled = self.config.bot_strafe
 
         # Flask app
         template_dir = os.path.join(os.path.dirname(__file__), '..', 'templates')
@@ -270,6 +276,77 @@ class HaloCasterWeb:
                     self._pass_leader_thread = None
                 return jsonify({'success': True, 'pass_leader': self._pass_leader})
             return jsonify({'pass_leader': self._pass_leader})
+
+        @self.app.route('/api/vpads/create', methods=['POST'])
+        def api_vpads_create():
+            """Create the 4 virtual Xbox 360 controllers"""
+            result = self._vpad_manager.create_all()
+            msg_type = 'success' if result.get('success') else 'error'
+            self.socketio.emit('debug', {
+                'message': f'Virtual controllers: {result}',
+                'type': msg_type
+            })
+            return jsonify(result)
+
+        @self.app.route('/api/vpads/destroy', methods=['POST'])
+        def api_vpads_destroy():
+            """Destroy all virtual controllers"""
+            self._bot_strafe.stop()
+            self._vpad_manager.destroy_all()
+            self.socketio.emit('debug', {
+                'message': 'Virtual controllers destroyed',
+                'type': 'info'
+            })
+            return jsonify({'success': True})
+
+        @self.app.route('/api/vpads/status')
+        def api_vpads_status():
+            """Get virtual controller status"""
+            pads = []
+            for p in self._vpad_manager.pads:
+                pads.append({'name': p.name, 'alive': p.alive})
+            return jsonify({
+                'available': self._vpad_manager.available,
+                'pads': pads,
+                'bot_strafe': self._bot_strafe_enabled,
+                'keyboard_map': {
+                    'Bot Pad 1': 'z=A  r=Up  f=Down  c=Left  v=Right  e=RT',
+                    'Bot Pad 2': 't=A  y=Up  h=Down  g=Left  j=Right  u=RT',
+                    'Bot Pad 3': 'i=A  o=Up  l=Down  k=Left  ;=Right  p=RT',
+                    'Bot Pad 4': '1=A  2=Up  3=Down  4=Left  5=Right  6=RT',
+                },
+            })
+
+        @self.app.route('/api/bot_strafe', methods=['GET', 'POST'])
+        def api_bot_strafe():
+            """Get or set bot strafe mode"""
+            if request.method == 'POST':
+                data = request.get_json(silent=True) or {}
+                enabled = data.get('enabled', False)
+                self._bot_strafe_enabled = enabled
+                self.config.bot_strafe = enabled
+                if enabled:
+                    # Create virtual controllers if not already up
+                    if not self._vpad_manager.available:
+                        result = self._vpad_manager.create_all()
+                        if not result.get('success'):
+                            self.socketio.emit('debug', {
+                                'message': f'Failed to create virtual controllers: {result}',
+                                'type': 'error'
+                            })
+                            return jsonify({
+                                'success': False,
+                                'error': 'Virtual controllers failed to create',
+                                'details': result
+                            })
+                    self._bot_strafe.set_debug_callback(
+                        lambda msg, t: self.socketio.emit('debug', {'message': msg, 'type': t})
+                    )
+                    self._bot_strafe.start()
+                else:
+                    self._bot_strafe.stop()
+                return jsonify({'success': True, 'bot_strafe': enabled})
+            return jsonify({'bot_strafe': self._bot_strafe_enabled})
 
         @self.app.route('/api/rehook', methods=['POST'])
         def api_rehook():

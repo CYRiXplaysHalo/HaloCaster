@@ -29,6 +29,7 @@ class Config:
         'auto_launch': 'True',
         'snapshot_enabled': 'True',
         'warmup_mode': 'False',
+        'bot_strafe': 'False',
     }
 
     def __init__(self, config_path: str = './config/config.json'):
@@ -160,4 +161,13 @@ class Config:
     @warmup_mode.setter
     def warmup_mode(self, value: bool):
         self._config['warmup_mode'] = 'True' if value else 'False'
+        self._save()
+
+    @property
+    def bot_strafe(self) -> bool:
+        return self._config.get('bot_strafe', 'False') == 'True'
+
+    @bot_strafe.setter
+    def bot_strafe(self, value: bool):
+        self._config['bot_strafe'] = 'True' if value else 'False'
         self._save()

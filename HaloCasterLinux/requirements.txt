@@ -5,3 +5,4 @@ simple-websocket>=0.10.0
 openpyxl>=3.0.0
 paramiko>=3.0.0
 requests>=2.28.0
+evdev>=1.6.0
