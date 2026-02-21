@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <style>
+            @import url('https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700&display=swap');
+
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+
+            body {
+                font-family: 'Overpass', 'Highway Gothic', 'Arial', sans-serif;
+                background-color: transparent;
+                color: white;
+            }
+
+            /* Green chromakey mode - add ?chromakey to URL */
+            body.chromakey {
+                background-color: #00FF00;
+            }
+
+            #scoreboard-container {
+                width: 340px;
+            }
+
+            .team-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                padding: 4px 10px;
+                font-size: 18px;
+                font-weight: 600;
+                text-shadow: 1px 1px 0px black, -1px -1px 0px black, 1px -1px 0px black, -1px 1px 0px black;
+            }
+
+            .team-header.red {
+                background-color: #C54245;
+            }
+
+            .team-header.blue {
+                background-color: #4169A8;
+            }
+
+            .team-name {
+                /* No text-transform - use proper case */
+            }
+
+            .team-score {
+                font-weight: bold;
+            }
+
+            .team-gap {
+                height: 6px;
+            }
+
+            .players-section {
+                display: flex;
+                flex-direction: column;
+            }
+
+            .player-row {
+                display: flex;
+                align-items: center;
+                padding: 2px 6px;
+                font-size: 14px;
+                text-shadow: 1px 1px 0px black, -1px -1px 0px black, 1px -1px 0px black, -1px 1px 0px black;
+            }
+
+            .player-row.red {
+                background-color: #C54245;
+            }
+
+            .player-row.blue {
+                background-color: #4169A8;
+            }
+
+            .player-emblem {
+                width: 22px;
+                height: 22px;
+                margin-right: 4px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+
+            .player-emblem img {
+                max-width: 22px;
+                max-height: 22px;
+            }
+
+            .dead-x {
+                color: #FF0000;
+                font-size: 18px;
+                font-weight: bold;
+                line-height: 1;
+                width: 22px;
+                height: 22px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+            }
+
+            .player-name {
+                flex: 1;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .player-weapon {
+                width: 22px;
+                height: 16px;
+                margin-left: 4px;
+                margin-right: 4px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+
+            .player-weapon img {
+                max-width: 22px;
+                max-height: 16px;
+                filter: brightness(0) invert(1);
+            }
+
+            .player-stats {
+                display: flex;
+                gap: 2px;
+                font-size: 13px;
+            }
+
+            .stat-label {
+                opacity: 0.7;
+            }
+
+            .stat-value {
+                min-width: 12px;
+                text-align: right;
+            }
+
+            /* Hide scoreboard until data arrives (for clean chromakey) */
+            #scoreboard-container.no-data {
+                display: none;
+            }
+
+            /* Game selector styles */
+            #game-selector {
+                position: fixed;
+                top: 10px;
+                right: 10px;
+                background: rgba(0, 0, 0, 0.8);
+                padding: 8px 12px;
+                border-radius: 4px;
+                z-index: 1000;
+            }
+
+            #game-selector label {
+                margin-right: 8px;
+                font-size: 14px;
+            }
+
+            #game-selector select {
+                background: #333;
+                color: white;
+                border: 1px solid #555;
+                padding: 4px 8px;
+                border-radius: 4px;
+                font-size: 14px;
+            }
+
+            /* Hide selector in chromakey mode */
+            body.chromakey #game-selector {
+                display: none;
+            }
+
+            /* Instructions panel (hidden in chromakey mode) */
+            #instructions {
+                position: fixed;
+                bottom: 10px;
+                left: 10px;
+                background: rgba(0, 0, 0, 0.85);
+                padding: 12px 16px;
+                border-radius: 6px;
+                font-size: 12px;
+                max-width: 320px;
+                line-height: 1.5;
+            }
+
+            #instructions h3 {
+                margin: 0 0 8px 0;
+                font-size: 14px;
+                color: #4488FF;
+            }
+
+            #instructions code {
+                background: #333;
+                padding: 2px 6px;
+                border-radius: 3px;
+                font-family: monospace;
+            }
+
+            #instructions ul {
+                margin: 8px 0;
+                padding-left: 18px;
+            }
+
+            #instructions li {
+                margin: 4px 0;
+            }
+
+            body.chromakey #instructions {
+                display: none;
+            }
+        </style>
+    </head>
+    <body>
+        <!-- Game Selector (hidden in chromakey mode) -->
+        <div id="game-selector">
+            <label>Game:</label>
+            <select id="game-select">
+                <option value="">Loading...</option>
+            </select>
+        </div>
+
+        <!-- Instructions (hidden in chromakey mode) -->
+        <div id="instructions">
+            <h3>OBS Overlay Setup</h3>
+            <p>Use the dropdown above to find your game by player names.</p>
+            <p><b>For OBS Browser Source:</b></p>
+            <ul>
+                <li>Single game: <code>?chromakey</code></li>
+                <li>Specific slot: <code>?game=2&chromakey</code></li>
+            </ul>
+            <p><b>Examples:</b></p>
+            <ul>
+                <li><code>Scoreboard.html?chromakey</code></li>
+                <li><code>Scoreboard.html?game=2&chromakey</code></li>
+            </ul>
+        </div>
+
+        <div id="scoreboard-container" class="no-data">
+            <!-- Red Team Header -->
+            <div class="team-header red">
+                <span class="team-name" id="red-team-name">Red Team</span>
+                <span class="team-score" id="red-team-score">0</span>
+            </div>
+            <!-- Blue Team Header -->
+            <div class="team-header blue">
+                <span class="team-name" id="blue-team-name">Blue Team</span>
+                <span class="team-score" id="blue-team-score">0</span>
+            </div>
+            <!-- Gap -->
+            <div class="team-gap"></div>
+            <!-- Players Section -->
+            <div id="players-section" class="players-section">
+                <!-- Dynamic player rows -->
+            </div>
+        </div>
+
+        <script>
+            // Check for chromakey mode via URL parameter
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('chromakey')) {
+                document.body.classList.add('chromakey');
+            }
+
+            let currentGame = urlParams.get('game') || '1';
+            let playerRowCache = new Map();
+
+            // Populate game selector from VPS API
+            let gameSelectorInitialized = false;
+            async function populateGameSelector() {
+                const gameSelect = document.getElementById('game-select');
+                const previousValue = gameSelect.value;
+
+                try {
+                    const response = await fetch('/api/halocaster');
+                    if (response.ok) {
+                        const games = await response.json();
+                        gameSelect.innerHTML = '';
+
+                        const slots = Object.keys(games).sort();
+                        if (slots.length === 0) {
+                            gameSelect.innerHTML = '<option value="">No games available</option>';
+                            return;
+                        }
+
+                        slots.forEach(slot => {
+                            const game = games[slot];
+                            const option = document.createElement('option');
+                            option.value = slot;
+                            const label = game.label || game.map || `Game ${slot}`;
+                            option.textContent = label;
+                            gameSelect.appendChild(option);
+                        });
+
+                        // Keep current selection or pick first
+                        if (games[previousValue]) {
+                            gameSelect.value = previousValue;
+                        } else if (games[currentGame]) {
+                            gameSelect.value = currentGame;
+                        } else if (slots.length > 0) {
+                            currentGame = slots[0];
+                            gameSelect.value = currentGame;
+                        }
+                    }
+                } catch (e) {
+                    console.log('Could not fetch games list');
+                    if (!gameSelectorInitialized) {
+                        gameSelect.innerHTML = '<option value="1">Default</option>';
+                    }
+                }
+
+                // Only add listener once
+                if (!gameSelectorInitialized) {
+                    gameSelectorInitialized = true;
+                    gameSelect.addEventListener('change', (e) => {
+                        currentGame = e.target.value;
+                        // Clear cache when switching games
+                        playerRowCache.clear();
+                        document.getElementById('players-section').innerHTML = '';
+                    });
+                }
+            }
+
+            // Fetch scoreboard data from VPS API
+            async function fetchScoreboard() {
+                try {
+                    const response = await fetch(`/api/scoreboard/${currentGame}`);
+                    if (response.ok) {
+                        const result = await response.json();
+                        if (result.status === 'ok' || result.status === 'stale') {
+                            renderScoreboard(result.data);
+                        } else {
+                            hideScoreboard();
+                        }
+                    } else {
+                        hideScoreboard();
+                    }
+                } catch (e) {
+                    console.log('Could not fetch scoreboard:', e);
+                    hideScoreboard();
+                }
+            }
+
+            function hideScoreboard() {
+                document.getElementById('scoreboard-container').classList.add('no-data');
+            }
+
+            // Check if game type uses time-based scoring
+            function isTimeBasedGameType(gameType) {
+                if (!gameType) return false;
+                const gt = gameType.toLowerCase();
+                return gt.includes('oddball') || gt.includes('ball') ||
+                       gt.includes('king') || gt.includes('koth') ||
+                       gt.includes('juggernaut');
+            }
+
+            // Format seconds to M:SS
+            function formatTime(seconds) {
+                const mins = Math.floor(seconds / 60);
+                const secs = Math.floor(seconds % 60);
+                return `${mins}:${secs.toString().padStart(2, '0')}`;
+            }
+
+            function renderScoreboard(data) {
+                const container = document.getElementById('scoreboard-container');
+                const redTeamData = data.red_team || {};
+                const blueTeamData = data.blue_team || {};
+                const gameType = data.game_type || '';
+
+                // Check if we have any players to show
+                const redPlayers = redTeamData.players || [];
+                const bluePlayers = blueTeamData.players || [];
+                const hasPlayers = redPlayers.length > 0 || bluePlayers.length > 0;
+
+                // Show/hide scoreboard based on data presence (for clean chromakey)
+                if (hasPlayers) {
+                    container.classList.remove('no-data');
+                } else {
+                    container.classList.add('no-data');
+                    return;
+                }
+
+                // Determine if scores should be displayed as time
+                const useTimeFormat = isTimeBasedGameType(gameType);
+
+                // Update team headers
+                document.getElementById('red-team-name').textContent = redTeamData.team_name || 'Red Team';
+                const redScore = redTeamData.team_score || 0;
+                document.getElementById('red-team-score').textContent = useTimeFormat ? formatTime(redScore) : redScore;
+
+                document.getElementById('blue-team-name').textContent = blueTeamData.team_name || 'Blue Team';
+                const blueScore = blueTeamData.team_score || 0;
+                document.getElementById('blue-team-score').textContent = useTimeFormat ? formatTime(blueScore) : blueScore;
+
+                const playersSection = document.getElementById('players-section');
+
+                // Collect all current players
+                const allPlayers = [];
+                redPlayers.forEach((player, idx) => {
+                    allPlayers.push({ player, teamColor: 'red', gameType, id: `red-${idx}` });
+                });
+                bluePlayers.forEach((player, idx) => {
+                    allPlayers.push({ player, teamColor: 'blue', gameType, id: `blue-${idx}` });
+                });
+
+                // Track which rows we've seen this update
+                const seenIds = new Set();
+
+                allPlayers.forEach(({ player, teamColor, gameType, id }) => {
+                    seenIds.add(id);
+
+                    let rowEl = document.getElementById(`player-row-${id}`);
+                    const cached = playerRowCache.get(id);
+
+                    // Check if we need to rebuild the row
+                    const needsRebuild = !rowEl ||
+                        !cached ||
+                        cached.isDead !== player.is_dead ||
+                        cached.emblemUrl !== player.emblem_url ||
+                        cached.name !== player.name;
+
+                    if (needsRebuild) {
+                        const newRow = createPlayerRowElement(player, teamColor, gameType, id);
+                        if (rowEl) {
+                            rowEl.replaceWith(newRow);
+                        } else {
+                            playersSection.appendChild(newRow);
+                        }
+                        rowEl = newRow;
+
+                        playerRowCache.set(id, {
+                            isDead: player.is_dead,
+                            emblemUrl: player.emblem_url,
+                            name: player.name
+                        });
+                    } else {
+                        updatePlayerRowStats(rowEl, player, gameType);
+                    }
+                });
+
+                // Remove rows for players no longer present
+                const existingRows = playersSection.querySelectorAll('.player-row');
+                existingRows.forEach(row => {
+                    const rowId = row.id.replace('player-row-', '');
+                    if (!seenIds.has(rowId)) {
+                        row.remove();
+                        playerRowCache.delete(rowId);
+                    }
+                });
+            }
+
+            // Map weapon names to icon filenames
+            function getWeaponIconPath(weaponName) {
+                if (!weaponName || weaponName === 'None') return 'Weapons/None.png';
+
+                // Special cases where display name doesn't match filename
+                const specialMappings = {
+                    'Rocket Launcher': 'Rocket'
+                };
+
+                if (specialMappings[weaponName]) {
+                    return `Weapons/${specialMappings[weaponName]}.png`;
+                }
+
+                // Default: strip spaces
+                const cleanName = weaponName.replace(/\s+/g, '');
+                return `Weapons/${cleanName}.png`;
+            }
+
+            // Get objective score based on game type
+            function getObjectiveScore(player, gameType) {
+                if (!gameType) return null;
+                const gt = gameType.toLowerCase();
+
+                if (gt.includes('ctf') || gt.includes('capture')) {
+                    return { value: player.ctf_scores || 0, isTime: false };
+                } else if (gt.includes('assault') || gt.includes('bomb')) {
+                    return { value: player.assault_score || 0, isTime: false };
+                } else if (gt.includes('oddball') || gt.includes('ball')) {
+                    return { value: player.oddball_score || 0, isTime: true };
+                } else if (gt.includes('king') || gt.includes('koth')) {
+                    return { value: player.koth_time || 0, isTime: true };
+                } else if (gt.includes('territories') || gt.includes('territory')) {
+                    return { value: player.territories_taken || 0, isTime: false };
+                } else if (gt.includes('juggernaut')) {
+                    return { value: player.juggernaut_time || 0, isTime: true };
+                }
+                return null;
+            }
+
+            function createPlayerRowElement(player, teamColor, gameType, id) {
+                const row = document.createElement('div');
+                row.className = `player-row ${teamColor}`;
+                row.id = `player-row-${id}`;
+
+                // Emblem container
+                const emblemDiv = document.createElement('div');
+                emblemDiv.className = 'player-emblem';
+
+                if (player.is_dead) {
+                    emblemDiv.innerHTML = '<span class="dead-x">X</span>';
+                } else if (player.emblem_url) {
+                    const img = document.createElement('img');
+                    img.style.width = '22px';
+                    img.style.height = '22px';
+                    img.onerror = function() {
+                        this.style.display = 'none';
+                        emblemDiv.innerHTML = '<span style="width:22px;height:22px;background:#444;border-radius:2px;display:inline-block;"></span>';
+                    };
+                    img.src = player.emblem_url;
+                    emblemDiv.appendChild(img);
+                } else {
+                    emblemDiv.innerHTML = '<span style="width:22px;height:22px;background:#444;border-radius:2px;display:inline-block;"></span>';
+                }
+                row.appendChild(emblemDiv);
+
+                // Weapon
+                const weaponDiv = document.createElement('div');
+                weaponDiv.className = 'player-weapon';
+                const weaponPath = getWeaponIconPath(player.current_weapon);
+                weaponDiv.innerHTML = `<img src="${weaponPath}" alt="${player.current_weapon || 'None'}">`;
+                row.appendChild(weaponDiv);
+
+                // Name
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'player-name';
+                nameSpan.textContent = player.name || 'Unknown';
+                row.appendChild(nameSpan);
+
+                // Stats
+                const statsDiv = document.createElement('div');
+                statsDiv.className = 'player-stats';
+                updateStatsDiv(statsDiv, player, gameType);
+                row.appendChild(statsDiv);
+
+                return row;
+            }
+
+            function updatePlayerRowStats(rowEl, player, gameType) {
+                // Update weapon
+                const weaponDiv = rowEl.querySelector('.player-weapon img');
+                if (weaponDiv) {
+                    const newPath = getWeaponIconPath(player.current_weapon);
+                    if (weaponDiv.src !== newPath) {
+                        weaponDiv.src = newPath;
+                        weaponDiv.alt = player.current_weapon || 'None';
+                    }
+                }
+
+                // Update stats
+                const statsDiv = rowEl.querySelector('.player-stats');
+                if (statsDiv) {
+                    updateStatsDiv(statsDiv, player, gameType);
+                }
+            }
+
+            function updateStatsDiv(statsDiv, player, gameType) {
+                const isSlayer = !gameType || gameType.toLowerCase().includes('slayer');
+                const objective = getObjectiveScore(player, gameType);
+
+                let html = '';
+                if (!isSlayer && objective) {
+                    const displayValue = objective.isTime ? formatTime(objective.value) : objective.value;
+                    html += `<span class="stat-label">Score:</span><span class="stat-value">${displayValue}</span>`;
+                }
+                html += `
+                    <span class="stat-label">K</span>
+                    <span class="stat-value">${player.kills || 0}</span>
+                    <span class="stat-label">D</span>
+                    <span class="stat-value">${player.deaths || 0}</span>
+                    <span class="stat-label">A</span>
+                    <span class="stat-value">${player.assists || 0}</span>
+                `;
+                statsDiv.innerHTML = html;
+            }
+
+            // Initialize
+            document.addEventListener('DOMContentLoaded', () => {
+                populateGameSelector();
+                // Refresh game list every 30 seconds
+                setInterval(populateGameSelector, 30000);
+                // Poll scoreboard every 500ms
+                fetchScoreboard();
+                setInterval(fetchScoreboard, 500);
+            });
+        </script>
+    </body>
+</html>
