@@ -27,6 +27,12 @@ try:
 except ImportError:
     EVDEV_AVAILABLE = False
 
+try:
+    from pynput import keyboard as pynput_keyboard
+    PYNPUT_AVAILABLE = True
+except ImportError:
+    PYNPUT_AVAILABLE = False
+
 # Xbox 360 controller USB IDs
 XBOX360_VENDOR = 0x045E
 XBOX360_PRODUCT = 0x028E
@@ -395,3 +401,88 @@ class BotStrafe:
         self.manager.all_trigger_pull()
         time.sleep(0.1)
         self.manager.all_trigger_release()
+
+
+class KeyboardBridge:
+    """Monitors X11 keyboard events and maps them to Bot Pad inputs.
+
+    Works system-wide via pynput — captures keys regardless of which
+    window is focused (xemu VNC, HaloCaster web, etc.).
+    """
+
+    # Map pynput char → KEYBOARD_MAP key
+    _CHAR_REMAP = {';': 'semicolon'}
+
+    def __init__(self, manager: VirtualControllerManager):
+        self.manager = manager
+        self._listener = None
+
+    def start(self):
+        if not PYNPUT_AVAILABLE:
+            print('[KeyboardBridge] pynput not installed – keyboard controls disabled')
+            return
+        if self._listener is not None:
+            return
+        self._listener = pynput_keyboard.Listener(
+            on_press=self._on_press,
+            on_release=self._on_release,
+        )
+        self._listener.daemon = True
+        self._listener.start()
+        print('[KeyboardBridge] X11 keyboard listener started')
+
+    def stop(self):
+        if self._listener:
+            self._listener.stop()
+            self._listener = None
+
+    def _key_name(self, key) -> Optional[str]:
+        try:
+            char = key.char
+        except AttributeError:
+            return None
+        if char is None:
+            return None
+        return self._CHAR_REMAP.get(char, char.lower())
+
+    def _on_press(self, key):
+        name = self._key_name(key)
+        if name is None:
+            return
+        mapping = KEYBOARD_MAP.get(name)
+        if not mapping or not self.manager.available:
+            return
+        pad_index, action = mapping
+        pad = self.manager.pad(pad_index)
+        if not pad:
+            return
+        if action == 'a':
+            pad.hold_a(True)
+        elif action == 'up':
+            pad.set_left_stick(y=STICK_MIN)
+        elif action == 'down':
+            pad.set_left_stick(y=STICK_MAX)
+        elif action == 'left':
+            pad.set_left_stick(x=STICK_MIN)
+        elif action == 'right':
+            pad.set_left_stick(x=STICK_MAX)
+        elif action == 'rt':
+            pad.trigger_pull()
+
+    def _on_release(self, key):
+        name = self._key_name(key)
+        if name is None:
+            return
+        mapping = KEYBOARD_MAP.get(name)
+        if not mapping or not self.manager.available:
+            return
+        pad_index, action = mapping
+        pad = self.manager.pad(pad_index)
+        if not pad:
+            return
+        if action == 'a':
+            pad.hold_a(False)
+        elif action in ('up', 'down', 'left', 'right'):
+            pad.set_left_stick(x=0, y=0)
+        elif action == 'rt':
+            pad.trigger_release()

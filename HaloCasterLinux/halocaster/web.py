@@ -17,7 +17,7 @@ from .stats import GameState
 from .offsets import LifeCycle, Team
 from .config import Config
 from .sftp import SFTPUploader
-from .virtual_controllers import VirtualControllerManager, BotStrafe, KEYBOARD_MAP, STICK_MIN, STICK_MAX
+from .virtual_controllers import VirtualControllerManager, BotStrafe, KeyboardBridge, KEYBOARD_MAP, STICK_MIN, STICK_MAX
 
 
 class HaloCasterWeb:
@@ -73,6 +73,7 @@ class HaloCasterWeb:
         self._vpad_manager = VirtualControllerManager()
         self._bot_strafe = BotStrafe(self._vpad_manager)
         self._bot_strafe_enabled = self.config.bot_strafe
+        self._keyboard_bridge = KeyboardBridge(self._vpad_manager)
 
         # Flask app
         template_dir = os.path.join(os.path.dirname(__file__), '..', 'templates')
@@ -853,6 +854,7 @@ class HaloCasterWeb:
         result = self._vpad_manager.create_all()
         if result.get('success'):
             print(f"[Web] Virtual controllers ready: {result['created']}/4 pads created")
+            self._keyboard_bridge.start()
         else:
             print(f"[Web] Virtual controllers failed: {result.get('error', result)}")
 
