@@ -1265,6 +1265,17 @@ class HaloCaster:
             except:
                 stats.name = ""
 
+            # Fallback: if session_players has no name, try game_state_players
+            if not stats.name:
+                try:
+                    gs_addr = (self._addr_game_state_players + 0x4C +
+                               (player_index * GAME_STATE_PLAYER_STRIDE) +
+                               GameStatePlayerOffsets.PLAYER_NAME)
+                    name_bytes = self.mem.read(gs_addr, 32)
+                    stats.name = name_bytes.decode('utf-16-le').split('\x00')[0]
+                except:
+                    pass
+
             if len(session_data) >= 0x7D:
                 stats.team = session_data[0x7C]
                 stats.team_name = Team.name(stats.team)

@@ -628,6 +628,13 @@ class HaloCasterWeb:
                 'kills': p.game.kills,
                 'deaths': p.game.deaths,
                 'assists': p.game.assists,
+                'headshots': p.total_headshots,
+                'best_spree': p.game.best_spree,
+                'kd_ratio': p.kd_ratio,
+                'team': p.team,
+                'team_name': p.team_name,
+                'mac_address': p.identity.get_mac_with_fallback(p.name),
+                'medals': p.medals.to_dict(),
             }
             if p.team == Team.RED:
                 red_team['players'].append(player_data)

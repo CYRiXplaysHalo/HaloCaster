@@ -227,14 +227,25 @@ def parse_weapon_stats(data: bytes, weapon_index: int) -> WeaponStats:
     if len(data) < 0x10:
         return WeaponStats(name=WEAPONS[weapon_index] if weapon_index < len(WEAPONS) else f"Weapon {weapon_index}")
 
+    kills = struct.unpack('<H', data[0x00:0x02])[0]
+    deaths = struct.unpack('<H', data[0x02:0x04])[0]
+    suicide = struct.unpack('<H', data[0x06:0x08])[0]
+    shots_fired = struct.unpack('<H', data[0x08:0x0A])[0]
+    shots_hit = struct.unpack('<H', data[0x0A:0x0C])[0]
+    headshots = struct.unpack('<H', data[0x0C:0x0E])[0]
+
+    # Sanity check: headshots can't exceed kills, and absurd values are garbage
+    if headshots > max(kills, 1) * 5 or headshots > 500:
+        headshots = 0
+
     return WeaponStats(
         name=WEAPONS[weapon_index] if weapon_index < len(WEAPONS) else f"Weapon {weapon_index}",
-        kills=struct.unpack('<H', data[0x00:0x02])[0],
-        deaths=struct.unpack('<H', data[0x02:0x04])[0],
-        suicide=struct.unpack('<H', data[0x06:0x08])[0],
-        shots_fired=struct.unpack('<H', data[0x08:0x0A])[0],
-        shots_hit=struct.unpack('<H', data[0x0A:0x0C])[0],
-        headshots=struct.unpack('<H', data[0x0C:0x0E])[0],
+        kills=kills,
+        deaths=deaths,
+        suicide=suicide,
+        shots_fired=shots_fired,
+        shots_hit=shots_hit,
+        headshots=headshots,
     )
 
 
@@ -358,6 +369,9 @@ class PlayerStats:
         return round((self.total_shots_hit / self.total_shots_fired) * 100, 2)
 
     def to_dict(self) -> dict:
+        identity_dict = self.identity.to_dict()
+        # Always include MAC with H2CR fallback
+        identity_dict['mac_address'] = self.identity.get_mac_with_fallback(self.name)
         return {
             'index': self.index,
             'name': self.name,
@@ -376,7 +390,7 @@ class PlayerStats:
             'medals_total': self.medals.total(),
             'game': self.game.to_dict(),
             'medals': self.medals.to_dict(),
-            'identity': self.identity.to_dict(),
+            'identity': identity_dict,
             'emblem': self.emblem.to_dict(),
         }
 

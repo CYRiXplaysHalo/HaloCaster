@@ -537,16 +537,40 @@
                 return;
             }
 
-            // Sort by kills
-            const players = [...state.players].sort((a, b) => b.kills - a.kills);
+            // Detect unique teams
+            const uniqueTeams = new Set(state.players.map(p => p.team));
+            const isFFA = uniqueTeams.size > 2;
+
+            let players;
+            if (isFFA) {
+                // FFA: sort by kills descending, hide teams
+                players = [...state.players].sort((a, b) => b.kills - a.kills);
+            } else {
+                // Team game: group by team (Red first, then Blue), highest kills at top of each
+                players = [...state.players].sort((a, b) => {
+                    if (a.team !== b.team) return a.team - b.team;
+                    return b.kills - a.kills;
+                });
+            }
 
             tbody.innerHTML = players.map(p => {
                 const teamClass = p.team === 0 ? 'team-red' : (p.team === 1 ? 'team-blue' : '');
-                const medals = [];
-                if (p.medals.double_kill) medals.push(`2x:${p.medals.double_kill}`);
-                if (p.medals.triple_kill) medals.push(`3x:${p.medals.triple_kill}`);
-                if (p.medals.killtacular) medals.push(`4x:${p.medals.killtacular}`);
-                if (p.medals.killing_spree) medals.push(`Spree:${p.medals.killing_spree}`);
+                const medalList = [];
+                if (p.medals.double_kill) medalList.push({name: 'double_kill', count: p.medals.double_kill});
+                if (p.medals.triple_kill) medalList.push({name: 'triple_kill', count: p.medals.triple_kill});
+                if (p.medals.killtacular) medalList.push({name: 'killtacular', count: p.medals.killtacular});
+                if (p.medals.kill_frenzy) medalList.push({name: 'kill_frenzy', count: p.medals.kill_frenzy});
+                if (p.medals.killtrocity) medalList.push({name: 'killtrocity', count: p.medals.killtrocity});
+                if (p.medals.killamanjaro) medalList.push({name: 'killamanjaro', count: p.medals.killamanjaro});
+                if (p.medals.sniper_kill) medalList.push({name: 'sniper_kill', count: p.medals.sniper_kill});
+                if (p.medals.road_kill) medalList.push({name: 'road_kill', count: p.medals.road_kill});
+                if (p.medals.assassin) medalList.push({name: 'assassin', count: p.medals.assassin});
+                if (p.medals.stick_it) medalList.push({name: 'stick_it', count: p.medals.stick_it});
+                if (p.medals.killing_spree) medalList.push({name: 'killing_spree', count: p.medals.killing_spree});
+                if (p.medals.running_riot) medalList.push({name: 'running_riot', count: p.medals.running_riot});
+                if (p.medals.rampage) medalList.push({name: 'rampage', count: p.medals.rampage});
+                if (p.medals.berserker) medalList.push({name: 'berserker', count: p.medals.berserker});
+                if (p.medals.overkill) medalList.push({name: 'overkill', count: p.medals.overkill});
 
                 const emblemUrl = p.emblem ? p.emblem.image_url : '';
 
@@ -554,14 +578,14 @@
                     <tr>
                         <td>${emblemUrl ? `<img src="${emblemUrl}" class="emblem-img" onerror="this.style.display='none'">` : ''}</td>
                         <td><strong>${escapeHtml(p.name)}</strong></td>
-                        <td class="${teamClass}">${p.team_name}</td>
+                        <td class="${teamClass}">${isFFA ? '' : p.team_name}</td>
                         <td>${p.kills}</td>
                         <td>${p.deaths}</td>
                         <td>${p.assists}</td>
                         <td>${p.kd_ratio}</td>
                         <td>${p.best_spree}</td>
                         <td>${p.headshots}</td>
-                        <td><div class="medals">${medals.map(m => `<span class="medal">${m}</span>`).join('')}</div></td>
+                        <td><div class="medals">${medalList.map(m => `<span class="medal"><img src="/static/medals/${m.name}.png" alt="${m.name}" title="${m.name.replace(/_/g, ' ')}" style="height:20px;vertical-align:middle" onerror="this.outerHTML='${m.name}'"> x${m.count}</span>`).join('')}</div></td>
                     </tr>
                 `;
             }).join('');

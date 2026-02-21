@@ -123,12 +123,46 @@ async def _broadcast(payload):
 # ---------------------------------------------------------------------------
 # Utility
 # ---------------------------------------------------------------------------
-def _find_slot_by_host(host):
-    """Find slot number for a given dedi host IP."""
+def _find_slot_by_host(host, remote=None):
+    """Find slot number for a given dedi host IP, falling back to request.remote."""
     for slot, game in games.items():
         if game['host'] == host:
             return slot
+    # Fallback: match by the actual source IP (request.remote)
+    if remote and remote != host:
+        for slot, game in games.items():
+            if game['host'] == remote or game.get('remote') == remote:
+                return slot
     return None
+
+
+async def _auto_register(host, remote):
+    """Auto-register a dedi that sends data without registering first."""
+    global next_slot
+    slot = str(next_slot)
+    next_slot += 1
+    games[slot] = {
+        'host': remote,  # Use actual source IP as the canonical host
+        'remote': remote,
+        'port': '3333',
+        'player_names': [],
+        'map': '',
+        'scores': {},
+        'game_data': {},
+        'scoreboard': {},
+        'killfeed': [],
+        'label': f'Server {slot}',
+        'connected': False,
+        'last_seen': time.time(),
+    }
+    log.info(f"[Auto-Register] New slot {slot}: {remote} (payload host: {host})")
+    dedi_tasks[slot] = asyncio.create_task(_connect_dedi(slot, remote, '3333'))
+    await _broadcast({
+        'type': 'server_added',
+        'server_id': slot,
+        'server': _sanitize_game(games[slot]),
+    })
+    return slot
 
 
 def _sanitize_game(game):
@@ -175,6 +209,7 @@ async def webhook_register(request):
     next_slot += 1
     games[slot] = {
         'host': host,
+        'remote': request.remote,
         'port': port,
         'player_names': [],
         'map': '',
@@ -210,19 +245,20 @@ async def webhook_scoreboard(request):
     log.info(f"[Scoreboard] Data from {request.remote}: {json.dumps(data, indent=2)}")
 
     host = data.get('host', request.remote)
-    slot = _find_slot_by_host(host)
+    slot = _find_slot_by_host(host, request.remote)
 
-    if slot:
-        games[slot]['scoreboard'] = data
-        games[slot]['last_seen'] = time.time()
-        await _broadcast({
-            'type': 'scoreboard',
-            'server_id': slot,
-            'host': host,
-            'data': data,
-        })
-    else:
-        log.warning(f"[Scoreboard] Unknown host: {host}")
+    # Auto-register if unknown
+    if not slot:
+        slot = await _auto_register(host, request.remote)
+
+    games[slot]['scoreboard'] = data
+    games[slot]['last_seen'] = time.time()
+    await _broadcast({
+        'type': 'scoreboard',
+        'server_id': slot,
+        'host': request.remote,
+        'data': data,
+    })
 
     return web.json_response({'status': 'ok'})
 
@@ -235,19 +271,21 @@ async def webhook_killfeed(request):
         return web.json_response({'error': 'invalid json'}, status=400)
 
     host = data.get('host', request.remote)
-    slot = _find_slot_by_host(host)
+    slot = _find_slot_by_host(host, request.remote)
 
-    if slot:
-        entry = {**data, 'timestamp': time.time()}
-        games[slot]['killfeed'].append(entry)
-        games[slot]['killfeed'] = games[slot]['killfeed'][-50:]
-        games[slot]['last_seen'] = time.time()
-        await _broadcast({
-            'type': 'killfeed',
-            'server_id': slot,
-            'host': host,
-            'data': data,
-        })
+    if not slot:
+        slot = await _auto_register(host, request.remote)
+
+    entry = {**data, 'timestamp': time.time()}
+    games[slot]['killfeed'].append(entry)
+    games[slot]['killfeed'] = games[slot]['killfeed'][-50:]
+    games[slot]['last_seen'] = time.time()
+    await _broadcast({
+        'type': 'killfeed',
+        'server_id': slot,
+        'host': request.remote,
+        'data': data,
+    })
 
     return web.json_response({'status': 'ok'})
 
@@ -257,7 +295,7 @@ async def webhook_game(request):
     log.info(f"[Webhook] Game end from {request.remote}")
     host = request.remote
 
-    slot = _find_slot_by_host(host)
+    slot = _find_slot_by_host(host, request.remote)
     if slot:
         await _broadcast({
             'type': 'game_end',
