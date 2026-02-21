@@ -408,14 +408,21 @@ class KeyboardBridge:
 
     Works system-wide via pynput — captures keys regardless of which
     window is focused (xemu VNC, HaloCaster web, etc.).
+
+    Includes a watchdog that auto-restarts the listener if pynput's
+    thread dies (e.g. when xemu's GTK menu grabs/releases focus).
     """
 
     # Map pynput char → KEYBOARD_MAP key
     _CHAR_REMAP = {';': 'semicolon'}
 
+    _WATCHDOG_INTERVAL = 2.0  # seconds between liveness checks
+
     def __init__(self, manager: VirtualControllerManager):
         self.manager = manager
         self._listener = None
+        self._watchdog_thread = None
+        self._stopped = False
 
     def start(self):
         if not PYNPUT_AVAILABLE:
@@ -423,6 +430,16 @@ class KeyboardBridge:
             return
         if self._listener is not None:
             return
+        self._stopped = False
+        self._start_listener()
+        # Start watchdog to auto-restart if listener dies
+        if self._watchdog_thread is None:
+            self._watchdog_thread = threading.Thread(
+                target=self._watchdog_loop, daemon=True)
+            self._watchdog_thread.start()
+
+    def _start_listener(self):
+        """Create and start a fresh pynput listener."""
         self._listener = pynput_keyboard.Listener(
             on_press=self._on_press,
             on_release=self._on_release,
@@ -431,10 +448,32 @@ class KeyboardBridge:
         self._listener.start()
         print('[KeyboardBridge] X11 keyboard listener started')
 
+    def _watchdog_loop(self):
+        """Periodically check if the listener is still alive and restart it."""
+        while not self._stopped:
+            time.sleep(self._WATCHDOG_INTERVAL)
+            if self._stopped:
+                break
+            if self._listener is None or not self._listener.is_alive():
+                print('[KeyboardBridge] Listener died — restarting…')
+                # Clean up dead listener
+                try:
+                    if self._listener is not None:
+                        self._listener.stop()
+                except Exception:
+                    pass
+                self._listener = None
+                try:
+                    self._start_listener()
+                except Exception as e:
+                    print(f'[KeyboardBridge] Restart failed: {e}')
+
     def stop(self):
+        self._stopped = True
         if self._listener:
             self._listener.stop()
             self._listener = None
+        self._watchdog_thread = None
 
     def _key_name(self, key) -> Optional[str]:
         try:
@@ -446,43 +485,49 @@ class KeyboardBridge:
         return self._CHAR_REMAP.get(char, char.lower())
 
     def _on_press(self, key):
-        name = self._key_name(key)
-        if name is None:
-            return
-        mapping = KEYBOARD_MAP.get(name)
-        if not mapping or not self.manager.available:
-            return
-        pad_index, action = mapping
-        pad = self.manager.pad(pad_index)
-        if not pad:
-            return
-        if action == 'a':
-            pad.hold_a(True)
-        elif action == 'up':
-            pad.set_left_stick(y=STICK_MIN)
-        elif action == 'down':
-            pad.set_left_stick(y=STICK_MAX)
-        elif action == 'left':
-            pad.set_left_stick(x=STICK_MIN)
-        elif action == 'right':
-            pad.set_left_stick(x=STICK_MAX)
-        elif action == 'rt':
-            pad.trigger_pull()
+        try:
+            name = self._key_name(key)
+            if name is None:
+                return
+            mapping = KEYBOARD_MAP.get(name)
+            if not mapping or not self.manager.available:
+                return
+            pad_index, action = mapping
+            pad = self.manager.pad(pad_index)
+            if not pad:
+                return
+            if action == 'a':
+                pad.hold_a(True)
+            elif action == 'up':
+                pad.set_left_stick(y=STICK_MIN)
+            elif action == 'down':
+                pad.set_left_stick(y=STICK_MAX)
+            elif action == 'left':
+                pad.set_left_stick(x=STICK_MIN)
+            elif action == 'right':
+                pad.set_left_stick(x=STICK_MAX)
+            elif action == 'rt':
+                pad.trigger_pull()
+        except Exception as e:
+            print(f'[KeyboardBridge] on_press error: {e}')
 
     def _on_release(self, key):
-        name = self._key_name(key)
-        if name is None:
-            return
-        mapping = KEYBOARD_MAP.get(name)
-        if not mapping or not self.manager.available:
-            return
-        pad_index, action = mapping
-        pad = self.manager.pad(pad_index)
-        if not pad:
-            return
-        if action == 'a':
-            pad.hold_a(False)
-        elif action in ('up', 'down', 'left', 'right'):
-            pad.set_left_stick(x=0, y=0)
-        elif action == 'rt':
-            pad.trigger_release()
+        try:
+            name = self._key_name(key)
+            if name is None:
+                return
+            mapping = KEYBOARD_MAP.get(name)
+            if not mapping or not self.manager.available:
+                return
+            pad_index, action = mapping
+            pad = self.manager.pad(pad_index)
+            if not pad:
+                return
+            if action == 'a':
+                pad.hold_a(False)
+            elif action in ('up', 'down', 'left', 'right'):
+                pad.set_left_stick(x=0, y=0)
+            elif action == 'rt':
+                pad.trigger_release()
+        except Exception as e:
+            print(f'[KeyboardBridge] on_release error: {e}')
