@@ -89,14 +89,54 @@
             color: #fff;
         }
 
-        .btn-warning {
-            background: #ff8800;
+        .mode-switch {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 15px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .mode-switch-label {
+            font-size: 14px;
+            font-weight: bold;
+            color: #888;
+            transition: color 0.3s;
+        }
+
+        .mode-switch-label.active {
             color: #fff;
         }
 
-        .btn-warning:hover {
-            background: #ee7700;
-            box-shadow: 0 0 15px rgba(255, 136, 0, 0.5);
+        .mode-switch-track {
+            width: 44px;
+            height: 24px;
+            background: #4a9eff;
+            border-radius: 12px;
+            position: relative;
+            transition: background 0.3s;
+        }
+
+        .mode-switch-track.octagon {
+            background: #ff8800;
+        }
+
+        .mode-switch-thumb {
+            width: 20px;
+            height: 20px;
+            background: #fff;
+            border-radius: 50%;
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            transition: left 0.3s;
+        }
+
+        .mode-switch-thumb.octagon {
+            left: 22px;
         }
 
         .toggle-label {
@@ -312,10 +352,13 @@
                 <input type="checkbox" id="autoLaunchCheck" checked onchange="toggleAutoLaunch()">
                 <span>Auto Launch</span>
             </label>
-            <label class="toggle-label">
-                <input type="checkbox" id="octagonModeCheck" onchange="toggleMode()">
-                <span id="modeLabel">Dedi Mode</span>
-            </label>
+            <div class="mode-switch" onclick="toggleMode()">
+                <span class="mode-switch-label" id="modeLabelLeft">Dedi</span>
+                <div class="mode-switch-track" id="modeTrack">
+                    <div class="mode-switch-thumb" id="modeThumb"></div>
+                </div>
+                <span class="mode-switch-label" id="modeLabelRight">Octagon</span>
+            </div>
             <label class="toggle-label">
                 <input type="checkbox" id="snapshotCheck" checked onchange="toggleSnapshot()">
                 <span>Load Snapshot</span>
@@ -687,9 +730,10 @@
             event.target.classList.add('active');
         }
 
+        let _octagonMode = false;
+
         async function toggleMode() {
-            const isOctagon = document.getElementById('octagonModeCheck').checked;
-            const newMode = isOctagon ? 'octagon' : 'dedi';
+            const newMode = _octagonMode ? 'dedi' : 'octagon';
             try {
                 const resp = await fetch('/api/mode', {
                     method: 'POST',
@@ -698,12 +742,20 @@
                 });
                 const data = await resp.json();
                 if (data.success) {
-                    document.getElementById('modeLabel').textContent = isOctagon ? 'Octagon Mode' : 'Dedi Mode';
-                    debugLog(`Switched to ${isOctagon ? 'Octagon' : 'Dedi'} mode`, 'info');
+                    _octagonMode = !_octagonMode;
+                    updateModeSwitch();
+                    debugLog(`Switched to ${_octagonMode ? 'Octagon' : 'Dedi'} mode`, 'info');
                 }
             } catch (e) {
                 debugLog('Failed to toggle mode: ' + e.message, 'error');
             }
+        }
+
+        function updateModeSwitch() {
+            document.getElementById('modeTrack').classList.toggle('octagon', _octagonMode);
+            document.getElementById('modeThumb').classList.toggle('octagon', _octagonMode);
+            document.getElementById('modeLabelLeft').classList.toggle('active', !_octagonMode);
+            document.getElementById('modeLabelRight').classList.toggle('active', _octagonMode);
         }
 
         async function toggleSnapshot() {
@@ -876,9 +928,8 @@
                 const autoLaunchData = await autoLaunchResp.json();
                 const snapshotData = await snapshotResp.json();
                 const botStrafeData = await botStrafeResp.json();
-                const isOctagon = modeData.mode === 'octagon';
-                document.getElementById('octagonModeCheck').checked = isOctagon;
-                document.getElementById('modeLabel').textContent = isOctagon ? 'Octagon Mode' : 'Dedi Mode';
+                _octagonMode = modeData.mode === 'octagon';
+                updateModeSwitch();
                 document.getElementById('passLeaderCheck').checked = passLeaderData.pass_leader;
                 document.getElementById('autoLaunchCheck').checked = autoLaunchData.auto_launch;
                 document.getElementById('snapshotCheck').checked = snapshotData.snapshot_mode;
