@@ -213,6 +213,20 @@ class HaloCasterWeb:
             except Exception as e:
                 return jsonify({'success': False, 'error': str(e)})
 
+        @self.app.route('/api/isos')
+        def api_isos():
+            """List available ISO files in the xemu-files directory"""
+            iso_dir = os.path.dirname(self.default_iso) or '/root/xemu-files'
+            isos = []
+            if os.path.isdir(iso_dir):
+                for f in sorted(os.listdir(iso_dir)):
+                    if f.lower().endswith('.iso'):
+                        isos.append(os.path.join(iso_dir, f))
+            return jsonify({
+                'isos': isos,
+                'current': self.default_iso,
+            })
+
         @self.app.route('/api/xemu/status')
         def api_xemu_status():
             """Get xemu process status"""
@@ -699,8 +713,9 @@ class HaloCasterWeb:
         if self._live_push_enabled and state.life_cycle == LifeCycle.IN_GAME:
             self._push_live_scoreboard(state)
 
-        # Auto-export on transition to post-game
-        if (self._auto_export and
+        # Auto-export on transition to post-game (skip for Octagon ISOs)
+        is_octagon = 'octagon' in os.path.basename(self.default_iso).lower()
+        if (self._auto_export and not is_octagon and
             state.life_cycle == LifeCycle.POST_GAME and
             self._last_life_cycle == LifeCycle.IN_GAME):
             self._do_auto_export(state)

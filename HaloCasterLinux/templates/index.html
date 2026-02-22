@@ -220,6 +220,24 @@
             gap: 10px;
             flex-wrap: wrap;
             margin-bottom: 20px;
+            align-items: center;
+        }
+
+        .iso-select {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            min-width: 200px;
+        }
+
+        .iso-select option {
+            background: #1a1a2e;
+            color: #fff;
         }
 
         .recording {
@@ -295,8 +313,10 @@
         </header>
 
         <div class="controls">
+            <select id="isoSelect" class="iso-select" title="Select ISO to launch">
+                <option value="">Loading ISOs...</option>
+            </select>
             <button class="btn btn-primary" id="launchBtn" onclick="launchXemu()">Launch xemu</button>
-            <button class="btn btn-primary" onclick="rehook()" title="Re-resolve memory addresses after ISO reload">Re-hook</button>
             <label class="toggle-label">
                 <input type="checkbox" id="autoLaunchCheck" checked onchange="toggleAutoLaunch()">
                 <span>Auto Launch</span>
@@ -615,9 +635,11 @@
             try {
                 // Step 1: Launch xemu (kills existing if running)
                 debugLog('Spawning xemu process with QMP enabled...', 'info');
+                const selectedIso = document.getElementById('isoSelect').value;
                 const launchResp = await fetch('/api/launch', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' }
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ iso: selectedIso || undefined })
                 });
                 const launchData = await launchResp.json();
 
@@ -665,153 +687,24 @@
             }
         }
 
-        async function rehook() {
-            debugLog('Re-hooking (full QMP reconnect + verify)...', 'info');
+        async function loadIsos() {
             try {
-                const resp = await fetch('/api/rehook', { method: 'POST' });
+                const resp = await fetch('/api/isos');
                 const data = await resp.json();
-                const d = data.diagnostics || {};
-
-                // Show translation chain
-                if (d.translate_base) {
-                    debugLog(`GVA ${d.translate_base.gva} → GPA ${d.translate_base.gpa} → HVA ${d.translate_base.hva}`, 'info');
-                }
-                if (d.base_changed !== undefined) {
-                    debugLog(`Base: ${d.old_host_base} → ${d.new_host_base} (${d.base_changed ? 'CHANGED!' : 'same'})`, d.base_changed ? 'warning' : 'info');
-                }
-
-                // Contiguity check
-                if (d.contiguity && typeof d.contiguity === 'object') {
-                    debugLog(`Contiguity: ${d.contiguity.ok ? 'OK' : 'FAILED (diff=' + d.contiguity.actual + ')'}`, d.contiguity.ok ? 'success' : 'error');
-                }
-
-                // Identity mapping coverage
-                if (d.identity_map_4mb) {
-                    debugLog(`Identity map: ${d.identity_map_4mb.join(', ')} (of 0-64MB)`, 'info');
-                }
-
-                // Address verification (direct translate vs offset math)
-                if (d.addr_verify) {
-                    if (typeof d.addr_verify === 'object') {
-                        if (d.addr_verify.match) {
-                            debugLog('Addr verify: offset matches direct translate', 'success');
-                        } else {
-                            debugLog(`Addr MISMATCH: offset=${d.addr_verify.via_offset} direct=${d.addr_verify.via_direct}`, 'error');
-                        }
-                    } else {
-                        debugLog(`Addr verify: ${d.addr_verify}`, 'error');
-                    }
-                }
-                if (d.corrected_base) {
-                    debugLog(`Auto-corrected base: ${d.corrected_base}`, 'warning');
-                }
-
-                // Sanity reads at original offsets
-                if (d.life_cycle_value !== undefined) {
-                    debugLog(`Life cycle: ${d.life_cycle_value} raw=[${d.life_cycle_raw}] ${d.life_cycle_valid ? '✓' : '✗ INVALID'}`, d.life_cycle_valid ? 'success' : 'error');
-                }
-                if (d.game_type_value !== undefined) {
-                    debugLog(`Game type: ${d.game_type_value} ${d.game_type_valid ? '✓' : '✗ INVALID'}`, d.game_type_valid ? 'success' : 'error');
-                }
-                if (d.variant_name) {
-                    debugLog(`Variant: "${d.variant_name}"`, 'info');
-                }
-
-                // XBE scan results (triggered when data is invalid)
-                if (d.xbe_scan) {
-                    const good = d.xbe_scan.includes('found') || d.xbe_scan.includes('VA resolution');
-                    debugLog(`XBE scan: ${d.xbe_scan}`, good ? 'success' : 'info');
-                }
-                if (d.xbe_scan_hits) {
-                    debugLog(`XBE headers at: ${d.xbe_scan_hits.join(', ')}`, 'info');
-                }
-                // Show XBE header details (base_va, image_size)
-                for (const [k, v] of Object.entries(d)) {
-                    if (k.startsWith('xbe_header_') && typeof v === 'object') {
-                        debugLog(`  ${k}: base_va=${v.base_va} size=${v.image_size_mb || v.image_size}`, 'info');
-                    }
-                    if (k.startsWith('va_resolve_') && typeof v === 'object') {
-                        const parts = [`base_va=${v.base_va}`];
-                        if (v.lc_gpa) parts.push(`lc_gpa=${v.lc_gpa}`);
-                        if (v.phys_base) parts.push(`phys=${v.phys_base}`);
-                        if (v.life_cycle !== undefined) parts.push(`lc=${v.life_cycle} gt=${v.game_type}`);
-                        if (v.variant) parts.push(`variant="${v.variant}"`);
-                        if (v.error) parts.push(`err: ${v.error}`);
-                        if (v.note) parts.push(v.note);
-                        const ok = v.valid === true;
-                        debugLog(`  ${k}: ${parts.join(', ')}`, ok ? 'success' : 'warning');
-                    }
-                }
-                if (d.xbe_phase2) {
-                    debugLog(`Phase 2: ${d.xbe_phase2}`, 'info');
-                }
-                if (d.xbe_phase3) {
-                    debugLog(`Phase 3: ${d.xbe_phase3}`, d.xbe_phase3.includes('0') && !d.xbe_phase3.startsWith('0') ? 'info' : 'info');
-                }
-                for (const [k, v] of Object.entries(d)) {
-                    if (k.startsWith('p3_hit_') && typeof v === 'object') {
-                        debugLog(`  ${k}: lc=${v.life_cycle} gt=${v.game_type} variant="${v.variant}" score=${v.score}`, v.score > 5 ? 'success' : 'warning');
-                    }
-                }
-                if (d.xbe_base_delta) {
-                    debugLog(`Base shift: ${d.xbe_base_delta}`, 'warning');
-                }
-                // Corrected reads after XBE scan found new base
-                if (d.corrected_life_cycle !== undefined) {
-                    debugLog(`Corrected life cycle: ${d.corrected_life_cycle} ${d.corrected_lc_valid ? '✓' : '✗'}`, d.corrected_lc_valid ? 'success' : 'error');
-                }
-                if (d.corrected_game_type !== undefined) {
-                    debugLog(`Corrected game type: ${d.corrected_game_type} ${d.corrected_gt_valid ? '✓' : '✗'}`, d.corrected_gt_valid ? 'success' : 'error');
-                }
-                if (d.corrected_variant) {
-                    debugLog(`Corrected variant: "${d.corrected_variant}"`, 'success');
-                }
-                // Lobby player diagnostic dumps
-                for (const [k, v] of Object.entries(d)) {
-                    if (k.startsWith('lobby_player_') && typeof v === 'object') {
-                        const hasName = v.name && v.name !== '(empty)';
-                        debugLog(`  ${k}: name="${v.name}" hex=[${v.hex_48}]`, hasName ? 'info' : 'warning');
-                    }
-                }
-                // Phase 4: Page table walk results
-                if (d.cr3) {
-                    debugLog(`CR3: ${d.cr3}`, 'info');
-                }
-                for (const [k, v] of Object.entries(d)) {
-                    if (k.startsWith('pt_walk_')) {
-                        const ok = typeof v === 'string' && v.startsWith('OK');
-                        debugLog(`Page table (${k.replace('pt_walk_','')}): ${v}`, ok ? 'success' : 'warning');
-                    }
-                    if (k.startsWith('pt_lobby_player_') && typeof v === 'object') {
-                        const hasName = v.name && v.name !== '(empty)';
-                        debugLog(`  PT ${k.replace('pt_','')}: name="${v.name}"`, hasName ? 'success' : 'warning');
-                    }
-                }
-                if (d.pt_life_cycle !== undefined) {
-                    debugLog(`PT life cycle: ${d.pt_life_cycle}`, 'success');
-                }
-                if (d.pt_variant) {
-                    debugLog(`PT variant: "${d.pt_variant}"`, 'success');
-                }
-                // Phase 5: Lobby player scan results
-                if (d.lobby_scan) {
-                    const ok = d.lobby_scan.startsWith('found');
-                    debugLog(`Lobby scan: ${d.lobby_scan}`, ok ? 'success' : 'warning');
-                }
-                for (const [k, v] of Object.entries(d)) {
-                    if (k.startsWith('scan_lobby_')) {
-                        const hasName = v && v !== '(empty)';
-                        debugLog(`  Scanned ${k.replace('scan_','')}: "${v}"`, hasName ? 'success' : 'info');
-                    }
-                }
-
-                if (data.success) {
-                    debugLog('Re-hook complete!', 'success');
-                } else {
-                    debugLog('Re-hook failed: ' + (data.error || d.error || 'unknown'), 'error');
+                const select = document.getElementById('isoSelect');
+                select.innerHTML = '';
+                (data.isos || []).forEach(iso => {
+                    const opt = document.createElement('option');
+                    opt.value = iso;
+                    opt.textContent = iso.split('/').pop().replace('.iso', '');
+                    if (iso === data.current) opt.selected = true;
+                    select.appendChild(opt);
+                });
+                if (select.options.length === 0) {
+                    select.innerHTML = '<option value="">No ISOs found</option>';
                 }
             } catch (e) {
-                debugLog('Re-hook request failed: ' + e.message, 'error');
+                console.error('Failed to load ISOs:', e);
             }
         }
 
@@ -1042,6 +935,7 @@
 
         // Initialize
         initSocket();
+        loadIsos();
         loadSftpConfig();
         loadToggleStates();
     </script>
