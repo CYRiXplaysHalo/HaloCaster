@@ -567,14 +567,7 @@ class HaloCasterWeb:
             iso_path = self.default_iso
             snapshot_name = 'OCTAGON' if self.hc._warmup_mode else 'dedi'
 
-            # Step 1: Swap the disc image so the game reads the right ISO
-            self.socketio.emit('debug', {
-                'message': f'Swapping disc to {os.path.basename(iso_path)}...',
-                'type': 'info'
-            })
-            self.hc.qmp.change_disc(iso_path)
-
-            # Step 2: Load the matching snapshot
+            # Step 1: Load the snapshot first (restores VM + device state)
             self.socketio.emit('debug', {
                 'message': f'Loading snapshot "{snapshot_name}"...',
                 'type': 'info'
@@ -584,6 +577,15 @@ class HaloCasterWeb:
                 'message': f'loadvm result: {result or "OK"}',
                 'type': 'success'
             })
+
+            # Step 2: Swap the disc AFTER loadvm so it doesn't get reverted
+            # (loadvm restores device state, which undoes a prior disc swap)
+            time.sleep(0.3)
+            self.socketio.emit('debug', {
+                'message': f'Swapping disc to {os.path.basename(iso_path)}...',
+                'type': 'info'
+            })
+            self.hc.qmp.change_disc(iso_path)
 
             # Step 3: Full reconnect to re-resolve memory addresses
             time.sleep(0.5)
@@ -618,19 +620,20 @@ class HaloCasterWeb:
             self.hc.pause_polling()
             time.sleep(0.2)  # Let any in-flight read finish
 
-            # Swap disc to match current mode before loading snapshot
+            snapshot_name = 'OCTAGON' if self.hc._warmup_mode else 'dedi'
+            self.socketio.emit('debug', {'message': f'Loading snapshot "{snapshot_name}"...', 'type': 'info'})
+            result = self.hc.qmp.human_command(f"loadvm {snapshot_name}")
+            self.socketio.emit('debug', {'message': f'loadvm result: {result or "OK"}', 'type': 'success'})
+
+            # Swap disc AFTER loadvm so it doesn't get reverted by device state restore
             iso_path = self.default_iso
             if iso_path and self.hc.qmp:
+                time.sleep(0.3)
                 self.socketio.emit('debug', {
                     'message': f'Swapping disc to {os.path.basename(iso_path)}...',
                     'type': 'info'
                 })
                 self.hc.qmp.change_disc(iso_path)
-
-            snapshot_name = 'OCTAGON' if self.hc._warmup_mode else 'dedi'
-            self.socketio.emit('debug', {'message': f'Loading snapshot "{snapshot_name}"...', 'type': 'info'})
-            result = self.hc.qmp.human_command(f"loadvm {snapshot_name}")
-            self.socketio.emit('debug', {'message': f'loadvm result: {result or "OK"}', 'type': 'success'})
 
             # Full reconnect after snapshot — physical memory layout changes
             # after loadvm, so simple re_resolve_addresses() is not enough.
