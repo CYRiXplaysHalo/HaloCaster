@@ -223,22 +223,6 @@
             align-items: center;
         }
 
-        .iso-select {
-            padding: 10px 15px;
-            border: none;
-            border-radius: 5px;
-            background: rgba(255, 255, 255, 0.1);
-            color: #fff;
-            font-size: 14px;
-            font-weight: bold;
-            cursor: pointer;
-            min-width: 200px;
-        }
-
-        .iso-select option {
-            background: #1a1a2e;
-            color: #fff;
-        }
 
         .recording {
             animation: pulse 1s infinite;
@@ -313,9 +297,6 @@
         </header>
 
         <div class="controls">
-            <select id="isoSelect" class="iso-select" title="Select ISO to launch">
-                <option value="">Loading ISOs...</option>
-            </select>
             <button class="btn btn-primary" id="launchBtn" onclick="launchXemu()">Launch xemu</button>
             <label class="toggle-label">
                 <input type="checkbox" id="autoLaunchCheck" checked onchange="toggleAutoLaunch()">
@@ -635,11 +616,9 @@
             try {
                 // Step 1: Launch xemu (kills existing if running)
                 debugLog('Spawning xemu process with QMP enabled...', 'info');
-                const selectedIso = document.getElementById('isoSelect').value;
                 const launchResp = await fetch('/api/launch', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ iso: selectedIso || undefined })
+                    headers: { 'Content-Type': 'application/json' }
                 });
                 const launchData = await launchResp.json();
 
@@ -684,27 +663,6 @@
                 debugLog('Error: ' + e.message, 'error');
                 btn.textContent = 'Launch xemu';
                 btn.disabled = false;
-            }
-        }
-
-        async function loadIsos() {
-            try {
-                const resp = await fetch('/api/isos');
-                const data = await resp.json();
-                const select = document.getElementById('isoSelect');
-                select.innerHTML = '';
-                (data.isos || []).forEach(iso => {
-                    const opt = document.createElement('option');
-                    opt.value = iso;
-                    opt.textContent = iso.split('/').pop().replace('.iso', '');
-                    if (iso === data.current) opt.selected = true;
-                    select.appendChild(opt);
-                });
-                if (select.options.length === 0) {
-                    select.innerHTML = '<option value="">No ISOs found</option>';
-                }
-            } catch (e) {
-                console.error('Failed to load ISOs:', e);
             }
         }
 
@@ -779,32 +737,15 @@
             }
         }
 
-        let _preWarmupIso = null;
-
         async function toggleWarmupMode() {
             const enabled = document.getElementById('warmupModeCheck').checked;
-            const isoSelect = document.getElementById('isoSelect');
             try {
                 await fetch('/api/warmup_mode', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ enabled: enabled })
                 });
-                if (enabled) {
-                    // Save current selection, lock to Octagon
-                    _preWarmupIso = isoSelect.value;
-                    const octagonOpt = Array.from(isoSelect.options).find(o => o.value.toLowerCase().includes('octagon'));
-                    if (octagonOpt) isoSelect.value = octagonOpt.value;
-                    isoSelect.disabled = true;
-                } else {
-                    // Restore previous selection
-                    isoSelect.disabled = false;
-                    if (_preWarmupIso) {
-                        isoSelect.value = _preWarmupIso;
-                        _preWarmupIso = null;
-                    }
-                }
-                debugLog(`Warmup mode ${enabled ? 'enabled (Octagon)' : 'disabled'}`, 'info');
+                debugLog(`Warmup mode ${enabled ? 'enabled (Octagon)' : 'disabled (MP Only)'}`, 'info');
             } catch (e) {
                 debugLog('Failed to toggle warmup mode: ' + e.message, 'error');
             }
@@ -944,13 +885,6 @@
                 document.getElementById('autoLaunchCheck').checked = autoLaunchData.auto_launch;
                 document.getElementById('snapshotCheck').checked = snapshotData.snapshot_mode;
                 document.getElementById('warmupModeCheck').checked = warmupData.warmup_mode;
-                if (warmupData.warmup_mode) {
-                    const isoSelect = document.getElementById('isoSelect');
-                    _preWarmupIso = null;  // No previous to restore on page load
-                    const octagonOpt = Array.from(isoSelect.options).find(o => o.value.toLowerCase().includes('octagon'));
-                    if (octagonOpt) isoSelect.value = octagonOpt.value;
-                    isoSelect.disabled = true;
-                }
                 document.getElementById('botStrafeCheck').checked = botStrafeData.bot_strafe;
             } catch (e) {
                 console.error('Failed to load toggle states:', e);
@@ -959,7 +893,6 @@
 
         // Initialize
         initSocket();
-        loadIsos();
         loadSftpConfig();
         loadToggleStates();
     </script>

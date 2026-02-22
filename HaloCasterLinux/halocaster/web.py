@@ -170,19 +170,13 @@ class HaloCasterWeb:
             if self.xemu_proc and self.xemu_proc.poll() is None:
                 self._kill_xemu()
 
-            data = request.get_json(silent=True) or {}
-            iso_path = data.get('iso', self.default_iso)
+            iso_path = self.default_iso
 
             if not os.path.exists(self.xemu_path):
                 return jsonify({'success': False, 'error': f'xemu not found: {self.xemu_path}'})
 
             if iso_path and not os.path.exists(iso_path):
                 return jsonify({'success': False, 'error': f'ISO not found: {iso_path}'})
-
-            # Persist the last-used ISO so it survives restarts
-            if iso_path:
-                self.default_iso = iso_path
-                self.config.default_iso = iso_path
 
             cmd = [self.xemu_path, '-qmp', f'tcp:0.0.0.0:{self.qmp_port},server,nowait']
             if iso_path:
@@ -212,20 +206,6 @@ class HaloCasterWeb:
                 return jsonify({'success': True, 'pid': self.xemu_proc.pid})
             except Exception as e:
                 return jsonify({'success': False, 'error': str(e)})
-
-        @self.app.route('/api/isos')
-        def api_isos():
-            """List available ISO files in the xemu-files directory"""
-            iso_dir = os.path.dirname(self.default_iso) or '/root/xemu-files'
-            isos = []
-            if os.path.isdir(iso_dir):
-                for f in sorted(os.listdir(iso_dir)):
-                    if f.lower().endswith('.iso'):
-                        isos.append(os.path.join(iso_dir, f))
-            return jsonify({
-                'isos': isos,
-                'current': self.default_iso,
-            })
 
         @self.app.route('/api/xemu/status')
         def api_xemu_status():
