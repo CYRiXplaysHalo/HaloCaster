@@ -703,6 +703,10 @@ class HaloCasterWeb:
         # Broadcast to all connected clients at full 10Hz
         state_dict = state.to_dict()
         state_dict['connected'] = self.hc.connected
+        # In warmup mode, hide players 0-3 from the live scoreboard
+        if self.hc._warmup_mode:
+            state_dict['players'] = [p for p in state_dict['players'] if p['index'] > 3]
+            state_dict['player_count'] = len(state_dict['players'])
         self.socketio.emit('state', state_dict)
 
         # Record for theater mode if enabled
@@ -764,19 +768,25 @@ class HaloCasterWeb:
         try:
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
+            # In warmup mode, filter out players 0-3 from exports
+            export_state = state
+            if self.hc._warmup_mode:
+                from copy import copy
+                export_state = copy(state)
+                export_state.players = [p for p in state.players if p.index > 3]
+
             # Export XLSX with stats
-            xlsx_path = self.exporter.export_xlsx(state, timestamp)
+            xlsx_path = self.exporter.export_xlsx(export_state, timestamp)
             print(f"[Web] Auto-exported XLSX: {xlsx_path}")
 
             # Export identity as separate XLSX (matching Windows behavior)
-            identity_path = self.exporter.export_identity_xlsx(state, timestamp)
+            identity_path = self.exporter.export_identity_xlsx(export_state, timestamp)
             print(f"[Web] Auto-exported identity: {identity_path}")
 
-            # Export theater mode movement data (skip for Octagon ISOs)
-            is_octagon = 'octagon' in os.path.basename(self.default_iso).lower()
+            # Export theater mode movement data (skip in warmup mode)
             movement_data = self.hc.get_movement_data()
             theater_path = None
-            if movement_data and not is_octagon:
+            if movement_data and not self.hc._warmup_mode:
                 theater_path = self.exporter.export_theater_movement(
                     movement_data,
                     state.variant.map_name,
