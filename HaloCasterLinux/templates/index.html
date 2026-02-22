@@ -312,7 +312,10 @@
                 <input type="checkbox" id="autoLaunchCheck" checked onchange="toggleAutoLaunch()">
                 <span>Auto Launch</span>
             </label>
-            <button class="btn btn-primary" id="modeToggleBtn" onclick="toggleMode()">Dedi Mode</button>
+            <label class="toggle-label">
+                <input type="checkbox" id="octagonModeCheck" onchange="toggleMode()">
+                <span id="modeLabel">Dedi Mode</span>
+            </label>
             <label class="toggle-label">
                 <input type="checkbox" id="snapshotCheck" checked onchange="toggleSnapshot()">
                 <span>Load Snapshot</span>
@@ -684,10 +687,9 @@
             event.target.classList.add('active');
         }
 
-        let currentMode = 'dedi';
-
         async function toggleMode() {
-            const newMode = currentMode === 'dedi' ? 'octagon' : 'dedi';
+            const isOctagon = document.getElementById('octagonModeCheck').checked;
+            const newMode = isOctagon ? 'octagon' : 'dedi';
             try {
                 const resp = await fetch('/api/mode', {
                     method: 'POST',
@@ -696,25 +698,11 @@
                 });
                 const data = await resp.json();
                 if (data.success) {
-                    currentMode = newMode;
-                    updateModeButton();
-                    debugLog(`Switched to ${newMode === 'dedi' ? 'Dedi' : 'Octagon'} mode`, 'info');
+                    document.getElementById('modeLabel').textContent = isOctagon ? 'Octagon Mode' : 'Dedi Mode';
+                    debugLog(`Switched to ${isOctagon ? 'Octagon' : 'Dedi'} mode`, 'info');
                 }
             } catch (e) {
                 debugLog('Failed to toggle mode: ' + e.message, 'error');
-            }
-        }
-
-        function updateModeButton() {
-            const btn = document.getElementById('modeToggleBtn');
-            if (currentMode === 'octagon') {
-                btn.textContent = 'Octagon Mode';
-                btn.classList.remove('btn-primary');
-                btn.classList.add('btn-warning');
-            } else {
-                btn.textContent = 'Dedi Mode';
-                btn.classList.remove('btn-warning');
-                btn.classList.add('btn-primary');
             }
         }
 
@@ -888,8 +876,9 @@
                 const autoLaunchData = await autoLaunchResp.json();
                 const snapshotData = await snapshotResp.json();
                 const botStrafeData = await botStrafeResp.json();
-                currentMode = modeData.mode || 'dedi';
-                updateModeButton();
+                const isOctagon = modeData.mode === 'octagon';
+                document.getElementById('octagonModeCheck').checked = isOctagon;
+                document.getElementById('modeLabel').textContent = isOctagon ? 'Octagon Mode' : 'Dedi Mode';
                 document.getElementById('passLeaderCheck').checked = passLeaderData.pass_leader;
                 document.getElementById('autoLaunchCheck').checked = autoLaunchData.auto_launch;
                 document.getElementById('snapshotCheck').checked = snapshotData.snapshot_mode;
