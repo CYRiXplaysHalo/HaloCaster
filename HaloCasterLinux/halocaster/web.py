@@ -567,7 +567,7 @@ class HaloCasterWeb:
             iso_path = self.default_iso
             snapshot_name = 'OCTAGON' if self.hc._warmup_mode else 'dedi'
 
-            # Step 1: Load the snapshot first (restores VM + device state)
+            # Step 1: Load the snapshot (restores VM + device state + RAM)
             self.socketio.emit('debug', {
                 'message': f'Loading snapshot "{snapshot_name}"...',
                 'type': 'info'
@@ -578,16 +578,7 @@ class HaloCasterWeb:
                 'type': 'success'
             })
 
-            # Step 2: Swap the disc AFTER loadvm so it doesn't get reverted
-            # (loadvm restores device state, which undoes a prior disc swap)
-            time.sleep(0.3)
-            self.socketio.emit('debug', {
-                'message': f'Swapping disc to {os.path.basename(iso_path)}...',
-                'type': 'info'
-            })
-            self.hc.qmp.change_disc(iso_path)
-
-            # Step 3: Full reconnect to re-resolve memory addresses
+            # Step 2: Re-resolve addresses (loadvm changes RAM layout)
             time.sleep(0.5)
             diag = self.hc.full_reconnect()
             self.hc._connected = True
@@ -599,9 +590,22 @@ class HaloCasterWeb:
                 })
             else:
                 self.socketio.emit('debug', {
-                    'message': f'Mode switched — base: 0x{self.hc.host_base:X}',
+                    'message': f'Addresses resolved (base: 0x{self.hc.host_base:X})',
                     'type': 'success'
                 })
+
+            # Step 3: Swap disc LAST — doesn't affect RAM/addresses,
+            # just ensures the game reads from the correct ISO file.
+            time.sleep(0.3)
+            self.socketio.emit('debug', {
+                'message': f'Swapping disc to {os.path.basename(iso_path)}...',
+                'type': 'info'
+            })
+            self.hc.qmp.change_disc(iso_path)
+            self.socketio.emit('debug', {
+                'message': f'Mode switched to {snapshot_name}',
+                'type': 'success'
+            })
 
             self.hc.resume_polling()
         except Exception as e:
@@ -625,21 +629,9 @@ class HaloCasterWeb:
             result = self.hc.qmp.human_command(f"loadvm {snapshot_name}")
             self.socketio.emit('debug', {'message': f'loadvm result: {result or "OK"}', 'type': 'success'})
 
-            # Swap disc AFTER loadvm so it doesn't get reverted by device state restore
-            iso_path = self.default_iso
-            if iso_path and self.hc.qmp:
-                time.sleep(0.3)
-                self.socketio.emit('debug', {
-                    'message': f'Swapping disc to {os.path.basename(iso_path)}...',
-                    'type': 'info'
-                })
-                self.hc.qmp.change_disc(iso_path)
-
-            # Full reconnect after snapshot — physical memory layout changes
-            # after loadvm, so simple re_resolve_addresses() is not enough.
-            # full_reconnect() does QMP reconnect + Phase 1-5 scanning to
-            # find correct addresses even with non-contiguous physical pages.
-            time.sleep(0.5)  # Let xemu settle after loadvm
+            # Full reconnect after snapshot — loadvm changes RAM layout,
+            # so re-resolve addresses before touching the disc.
+            time.sleep(0.5)
             self.socketio.emit('debug', {'message': 'Re-resolving addresses (full scan)...', 'type': 'info'})
             diag = self.hc.full_reconnect()
             self.hc._connected = True
@@ -654,6 +646,17 @@ class HaloCasterWeb:
                     'message': f'Addresses resolved (base: 0x{self.hc.host_base:X})',
                     'type': 'success'
                 })
+
+            # Swap disc LAST — doesn't affect RAM/addresses, just ensures
+            # the game reads from the correct ISO file going forward.
+            iso_path = self.default_iso
+            if iso_path and self.hc.qmp:
+                time.sleep(0.3)
+                self.socketio.emit('debug', {
+                    'message': f'Swapping disc to {os.path.basename(iso_path)}...',
+                    'type': 'info'
+                })
+                self.hc.qmp.change_disc(iso_path)
 
             # Resume polling now that snapshot is fully loaded
             self.hc.resume_polling()
