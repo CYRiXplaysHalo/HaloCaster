@@ -89,6 +89,16 @@
             color: #fff;
         }
 
+        .btn-warning {
+            background: #ff8800;
+            color: #fff;
+        }
+
+        .btn-warning:hover {
+            background: #ee7700;
+            box-shadow: 0 0 15px rgba(255, 136, 0, 0.5);
+        }
+
         .toggle-label {
             display: flex;
             align-items: center;
@@ -302,17 +312,10 @@
                 <input type="checkbox" id="autoLaunchCheck" checked onchange="toggleAutoLaunch()">
                 <span>Auto Launch</span>
             </label>
-            <label class="toggle-label">
-                <input type="checkbox" id="dediModeCheck" checked onchange="toggleDediMode()">
-                <span>Dedi Mode</span>
-            </label>
+            <button class="btn btn-primary" id="modeToggleBtn" onclick="toggleMode()">Dedi Mode</button>
             <label class="toggle-label">
                 <input type="checkbox" id="snapshotCheck" checked onchange="toggleSnapshot()">
                 <span>Load Snapshot</span>
-            </label>
-            <label class="toggle-label">
-                <input type="checkbox" id="warmupModeCheck" onchange="toggleWarmupMode()">
-                <span>Warmup Mode</span>
             </label>
             <label class="toggle-label">
                 <input type="checkbox" id="passLeaderCheck" onchange="togglePassLeader()">
@@ -681,17 +684,37 @@
             event.target.classList.add('active');
         }
 
-        async function toggleDediMode() {
-            const enabled = document.getElementById('dediModeCheck').checked;
+        let currentMode = 'dedi';
+
+        async function toggleMode() {
+            const newMode = currentMode === 'dedi' ? 'octagon' : 'dedi';
             try {
-                await fetch('/api/dedi_mode', {
+                const resp = await fetch('/api/mode', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ enabled: enabled })
+                    body: JSON.stringify({ mode: newMode })
                 });
-                debugLog(`Dedi mode ${enabled ? 'enabled' : 'disabled'}`, 'info');
+                const data = await resp.json();
+                if (data.success) {
+                    currentMode = newMode;
+                    updateModeButton();
+                    debugLog(`Switched to ${newMode === 'dedi' ? 'Dedi' : 'Octagon'} mode`, 'info');
+                }
             } catch (e) {
-                debugLog('Failed to toggle dedi mode: ' + e.message, 'error');
+                debugLog('Failed to toggle mode: ' + e.message, 'error');
+            }
+        }
+
+        function updateModeButton() {
+            const btn = document.getElementById('modeToggleBtn');
+            if (currentMode === 'octagon') {
+                btn.textContent = 'Octagon Mode';
+                btn.classList.remove('btn-primary');
+                btn.classList.add('btn-warning');
+            } else {
+                btn.textContent = 'Dedi Mode';
+                btn.classList.remove('btn-warning');
+                btn.classList.add('btn-primary');
             }
         }
 
@@ -737,19 +760,6 @@
             }
         }
 
-        async function toggleWarmupMode() {
-            const enabled = document.getElementById('warmupModeCheck').checked;
-            try {
-                await fetch('/api/warmup_mode', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ enabled: enabled })
-                });
-                debugLog(`Warmup mode ${enabled ? 'enabled (Octagon)' : 'disabled (MP Only)'}`, 'info');
-            } catch (e) {
-                debugLog('Failed to toggle warmup mode: ' + e.message, 'error');
-            }
-        }
 
         async function toggleBotStrafe() {
             const enabled = document.getElementById('botStrafeCheck').checked;
@@ -866,25 +876,23 @@
 
         async function loadToggleStates() {
             try {
-                const [dediResp, passLeaderResp, autoLaunchResp, snapshotResp, warmupResp, botStrafeResp] = await Promise.all([
-                    fetch('/api/dedi_mode'),
+                const [modeResp, passLeaderResp, autoLaunchResp, snapshotResp, botStrafeResp] = await Promise.all([
+                    fetch('/api/mode'),
                     fetch('/api/pass_leader'),
                     fetch('/api/auto_launch'),
                     fetch('/api/snapshot_mode'),
-                    fetch('/api/warmup_mode'),
                     fetch('/api/bot_strafe')
                 ]);
-                const dediData = await dediResp.json();
+                const modeData = await modeResp.json();
                 const passLeaderData = await passLeaderResp.json();
                 const autoLaunchData = await autoLaunchResp.json();
                 const snapshotData = await snapshotResp.json();
-                const warmupData = await warmupResp.json();
                 const botStrafeData = await botStrafeResp.json();
-                document.getElementById('dediModeCheck').checked = dediData.dedi_mode;
+                currentMode = modeData.mode || 'dedi';
+                updateModeButton();
                 document.getElementById('passLeaderCheck').checked = passLeaderData.pass_leader;
                 document.getElementById('autoLaunchCheck').checked = autoLaunchData.auto_launch;
                 document.getElementById('snapshotCheck').checked = snapshotData.snapshot_mode;
-                document.getElementById('warmupModeCheck').checked = warmupData.warmup_mode;
                 document.getElementById('botStrafeCheck').checked = botStrafeData.bot_strafe;
             } catch (e) {
                 console.error('Failed to load toggle states:', e);

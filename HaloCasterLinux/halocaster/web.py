@@ -222,10 +222,42 @@ class HaloCasterWeb:
                 data = request.get_json(silent=True) or {}
                 enabled = data.get('enabled', True)
                 self.hc.set_dedi_mode(enabled)
-                # Save to config like Windows
                 self.config.dedi_mode = enabled
                 return jsonify({'success': True, 'dedi_mode': enabled})
             return jsonify({'dedi_mode': self.hc._dedi_mode})
+
+        @self.app.route('/api/mode', methods=['GET', 'POST'])
+        def api_mode():
+            """Get or set server mode: 'dedi' or 'octagon'"""
+            if request.method == 'POST':
+                data = request.get_json(silent=True) or {}
+                mode = data.get('mode', 'dedi')
+                iso_dir = os.path.dirname(self.config.default_iso) or '/root/xemu-files'
+                if mode == 'octagon':
+                    self.hc.set_dedi_mode(True)
+                    self.config.dedi_mode = True
+                    self.hc.set_warmup_mode(True)
+                    self.config.warmup_mode = True
+                    # Switch to Octagon ISO
+                    octagon_path = os.path.join(iso_dir, 'Octagon.iso')
+                    if os.path.exists(octagon_path):
+                        self.default_iso = octagon_path
+                    if self._warmup_thread is None:
+                        self._start_warmup_loop()
+                else:
+                    self.hc.set_dedi_mode(True)
+                    self.config.dedi_mode = True
+                    self.hc.set_warmup_mode(False)
+                    self.config.warmup_mode = False
+                    self._warmup_thread = None
+                    # Switch back to MP Only ISO
+                    mp_path = os.path.join(iso_dir, 'H2 (MP ONLY).iso')
+                    if os.path.exists(mp_path):
+                        self.default_iso = mp_path
+                return jsonify({'success': True, 'mode': mode})
+            # GET
+            mode = 'octagon' if self.hc._warmup_mode else 'dedi'
+            return jsonify({'mode': mode})
 
         @self.app.route('/api/snapshot_mode', methods=['GET', 'POST'])
         def api_snapshot_mode():
@@ -246,34 +278,6 @@ class HaloCasterWeb:
                 self.config.auto_launch = self._auto_launch
                 return jsonify({'success': True, 'auto_launch': self._auto_launch})
             return jsonify({'auto_launch': self._auto_launch})
-
-        @self.app.route('/api/warmup_mode', methods=['GET', 'POST'])
-        def api_warmup_mode():
-            """Get or set warmup mode (local spawns until 3+ players)"""
-            if request.method == 'POST':
-                data = request.get_json(silent=True) or {}
-                enabled = data.get('enabled', False)
-                self.hc.set_warmup_mode(enabled)
-                self.config.warmup_mode = enabled
-                if enabled:
-                    # Auto-switch to Octagon ISO
-                    iso_dir = os.path.dirname(self.default_iso) or '/root/xemu-files'
-                    octagon_path = os.path.join(iso_dir, 'Octagon.iso')
-                    if os.path.exists(octagon_path):
-                        self._pre_warmup_iso = self.default_iso
-                        self.default_iso = octagon_path
-                        self.config.default_iso = octagon_path
-                    if self._warmup_thread is None:
-                        self._start_warmup_loop()
-                else:
-                    # Restore previous ISO
-                    if hasattr(self, '_pre_warmup_iso') and self._pre_warmup_iso:
-                        self.default_iso = self._pre_warmup_iso
-                        self.config.default_iso = self._pre_warmup_iso
-                        self._pre_warmup_iso = None
-                    self._warmup_thread = None
-                return jsonify({'success': True, 'warmup_mode': enabled})
-            return jsonify({'warmup_mode': self.hc._warmup_mode})
 
         @self.app.route('/api/pass_leader', methods=['GET', 'POST'])
         def api_pass_leader():
@@ -554,8 +558,9 @@ class HaloCasterWeb:
             self.hc.pause_polling()
             time.sleep(0.2)  # Let any in-flight read finish
 
-            self.socketio.emit('debug', {'message': 'Loading snapshot...', 'type': 'info'})
-            result = self.hc.qmp.human_command("loadvm dedi")
+            snapshot_name = 'OCTAGON' if self.hc._warmup_mode else 'dedi'
+            self.socketio.emit('debug', {'message': f'Loading snapshot "{snapshot_name}"...', 'type': 'info'})
+            result = self.hc.qmp.human_command(f"loadvm {snapshot_name}")
             self.socketio.emit('debug', {'message': f'loadvm result: {result or "OK"}', 'type': 'success'})
 
             # Full reconnect after snapshot — physical memory layout changes
