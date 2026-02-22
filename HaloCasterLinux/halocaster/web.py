@@ -275,9 +275,22 @@ class HaloCasterWeb:
                 enabled = data.get('enabled', False)
                 self.hc.set_warmup_mode(enabled)
                 self.config.warmup_mode = enabled
-                if enabled and self._warmup_thread is None:
-                    self._start_warmup_loop()
-                elif not enabled:
+                if enabled:
+                    # Auto-switch to Octagon ISO
+                    iso_dir = os.path.dirname(self.default_iso) or '/root/xemu-files'
+                    octagon_path = os.path.join(iso_dir, 'Octagon.iso')
+                    if os.path.exists(octagon_path):
+                        self._pre_warmup_iso = self.default_iso
+                        self.default_iso = octagon_path
+                        self.config.default_iso = octagon_path
+                    if self._warmup_thread is None:
+                        self._start_warmup_loop()
+                else:
+                    # Restore previous ISO
+                    if hasattr(self, '_pre_warmup_iso') and self._pre_warmup_iso:
+                        self.default_iso = self._pre_warmup_iso
+                        self.config.default_iso = self._pre_warmup_iso
+                        self._pre_warmup_iso = None
                     self._warmup_thread = None
                 return jsonify({'success': True, 'warmup_mode': enabled})
             return jsonify({'warmup_mode': self.hc._warmup_mode})

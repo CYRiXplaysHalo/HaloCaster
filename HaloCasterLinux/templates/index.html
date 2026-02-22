@@ -779,15 +779,32 @@
             }
         }
 
+        let _preWarmupIso = null;
+
         async function toggleWarmupMode() {
             const enabled = document.getElementById('warmupModeCheck').checked;
+            const isoSelect = document.getElementById('isoSelect');
             try {
                 await fetch('/api/warmup_mode', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ enabled: enabled })
                 });
-                debugLog(`Warmup mode ${enabled ? 'enabled' : 'disabled'}`, 'info');
+                if (enabled) {
+                    // Save current selection, lock to Octagon
+                    _preWarmupIso = isoSelect.value;
+                    const octagonOpt = Array.from(isoSelect.options).find(o => o.value.toLowerCase().includes('octagon'));
+                    if (octagonOpt) isoSelect.value = octagonOpt.value;
+                    isoSelect.disabled = true;
+                } else {
+                    // Restore previous selection
+                    isoSelect.disabled = false;
+                    if (_preWarmupIso) {
+                        isoSelect.value = _preWarmupIso;
+                        _preWarmupIso = null;
+                    }
+                }
+                debugLog(`Warmup mode ${enabled ? 'enabled (Octagon)' : 'disabled'}`, 'info');
             } catch (e) {
                 debugLog('Failed to toggle warmup mode: ' + e.message, 'error');
             }
@@ -927,6 +944,13 @@
                 document.getElementById('autoLaunchCheck').checked = autoLaunchData.auto_launch;
                 document.getElementById('snapshotCheck').checked = snapshotData.snapshot_mode;
                 document.getElementById('warmupModeCheck').checked = warmupData.warmup_mode;
+                if (warmupData.warmup_mode) {
+                    const isoSelect = document.getElementById('isoSelect');
+                    _preWarmupIso = null;  // No previous to restore on page load
+                    const octagonOpt = Array.from(isoSelect.options).find(o => o.value.toLowerCase().includes('octagon'));
+                    if (octagonOpt) isoSelect.value = octagonOpt.value;
+                    isoSelect.disabled = true;
+                }
                 document.getElementById('botStrafeCheck').checked = botStrafeData.bot_strafe;
             } catch (e) {
                 console.error('Failed to load toggle states:', e);
