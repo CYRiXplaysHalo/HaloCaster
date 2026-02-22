@@ -374,7 +374,6 @@ class BotStrafe:
             # ── Strafe LEFT + shoot ──
             self.manager.all_stick_left()
             self._fire_all()
-            self._debug('Strafe LEFT + fire', 'info')
             elapsed = 0.0
             while elapsed < STRAFE_DURATION and self._running:
                 time.sleep(TICK)
@@ -386,7 +385,6 @@ class BotStrafe:
             # ── Strafe RIGHT + shoot ──
             self.manager.all_stick_right()
             self._fire_all()
-            self._debug('Strafe RIGHT + fire', 'info')
             elapsed = 0.0
             while elapsed < STRAFE_DURATION and self._running:
                 time.sleep(TICK)

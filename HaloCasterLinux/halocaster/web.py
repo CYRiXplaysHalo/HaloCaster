@@ -114,9 +114,9 @@ class HaloCasterWeb:
             if self.hc.connect():
                 self.hc.add_callback(self._on_state_update)
                 self.hc.start_polling(hz=10.0)
-                # Send F6 to load snapshot after hook (in background thread)
+                # Load snapshot after hook (in background thread)
                 import threading
-                threading.Thread(target=self._send_f6_snapshot, daemon=True).start()
+                threading.Thread(target=self._send_snapshot, daemon=True).start()
                 return jsonify({
                     'success': True,
                     'host_base': self.hc.host_base,
@@ -252,6 +252,16 @@ class HaloCasterWeb:
                     mp_path = os.path.join(iso_dir, 'H2 (MP ONLY).iso')
                     if os.path.exists(mp_path):
                         self.default_iso = mp_path
+
+                # If xemu is running and hooked, hot-swap the disc and
+                # load the correct snapshot so spawns work immediately.
+                if self.hc.connected and self.hc.qmp:
+                    import threading
+                    threading.Thread(
+                        target=self._swap_disc_and_reload,
+                        daemon=True
+                    ).start()
+
                 return jsonify({'success': True, 'mode': mode})
             # GET
             mode = 'octagon' if self.hc._warmup_mode else 'dedi'
@@ -547,7 +557,59 @@ class HaloCasterWeb:
             self.socketio.emit('debug', {'message': 'xemu killed', 'type': 'info'})
             time.sleep(1)  # Brief pause before relaunch
 
-    def _send_f6_snapshot(self):
+    def _swap_disc_and_reload(self):
+        """Hot-swap disc image and load the correct snapshot.
+        Called when toggling between Dedi/Octagon while xemu is running."""
+        try:
+            self.hc.pause_polling()
+            time.sleep(0.2)
+
+            iso_path = self.default_iso
+            snapshot_name = 'OCTAGON' if self.hc._warmup_mode else 'dedi'
+
+            # Step 1: Swap the disc image so the game reads the right ISO
+            self.socketio.emit('debug', {
+                'message': f'Swapping disc to {os.path.basename(iso_path)}...',
+                'type': 'info'
+            })
+            self.hc.qmp.change_disc(iso_path)
+
+            # Step 2: Load the matching snapshot
+            self.socketio.emit('debug', {
+                'message': f'Loading snapshot "{snapshot_name}"...',
+                'type': 'info'
+            })
+            result = self.hc.qmp.human_command(f"loadvm {snapshot_name}")
+            self.socketio.emit('debug', {
+                'message': f'loadvm result: {result or "OK"}',
+                'type': 'success'
+            })
+
+            # Step 3: Full reconnect to re-resolve memory addresses
+            time.sleep(0.5)
+            diag = self.hc.full_reconnect()
+            self.hc._connected = True
+
+            if 'error' in diag:
+                self.socketio.emit('debug', {
+                    'message': f'Address scan warning: {diag["error"]}',
+                    'type': 'warn'
+                })
+            else:
+                self.socketio.emit('debug', {
+                    'message': f'Mode switched — base: 0x{self.hc.host_base:X}',
+                    'type': 'success'
+                })
+
+            self.hc.resume_polling()
+        except Exception as e:
+            self.hc.resume_polling()
+            self.socketio.emit('debug', {
+                'message': f'Disc swap failed: {e}',
+                'type': 'error'
+            })
+
+    def _send_snapshot(self):
         """Load snapshot via QMP — pauses polling to avoid reading during loadvm"""
         if not self._snapshot_enabled and not self.hc._warmup_mode:
             return
@@ -555,6 +617,15 @@ class HaloCasterWeb:
             # Pause polling so we don't read while xemu restores VM state
             self.hc.pause_polling()
             time.sleep(0.2)  # Let any in-flight read finish
+
+            # Swap disc to match current mode before loading snapshot
+            iso_path = self.default_iso
+            if iso_path and self.hc.qmp:
+                self.socketio.emit('debug', {
+                    'message': f'Swapping disc to {os.path.basename(iso_path)}...',
+                    'type': 'info'
+                })
+                self.hc.qmp.change_disc(iso_path)
 
             snapshot_name = 'OCTAGON' if self.hc._warmup_mode else 'dedi'
             self.socketio.emit('debug', {'message': f'Loading snapshot "{snapshot_name}"...', 'type': 'info'})
@@ -864,7 +935,7 @@ class HaloCasterWeb:
                 print("[Web] Auto-hooked into xemu!")
                 # Load snapshot
                 import threading
-                threading.Thread(target=self._send_f6_snapshot, daemon=True).start()
+                threading.Thread(target=self._send_snapshot, daemon=True).start()
         except Exception as e:
             print(f"[Web] Auto-launch failed: {e}")
 

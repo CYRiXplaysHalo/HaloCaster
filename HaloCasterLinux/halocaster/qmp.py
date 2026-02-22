@@ -140,6 +140,54 @@ class QMPClient:
         return {'gva': f'0x{xbox_vaddr:X}', 'gpa': f'0x{gpa:X}', 'hva': f'0x{hva:X}',
                 'gpa_int': gpa, 'hva_int': hva}
 
+    def info_block(self) -> str:
+        """List block devices (find DVD drive name)"""
+        return self.human_command("info block")
+
+    def change_disc(self, iso_path: str, device: str = None) -> str:
+        """Hot-swap the DVD/CD-ROM disc image via QMP.
+        Uses blockdev-change-medium (handles paths with spaces correctly).
+        Auto-detects the device name if not provided."""
+        if device is None:
+            device = self._find_dvd_device()
+        print(f"[QMP] Changing disc: {device} → {iso_path}")
+        # Eject first to unlock the tray
+        self.human_command(f"eject -f {device}")
+        # Use native QMP command (JSON) so paths with spaces/parens work
+        resp = self._send_cmd({
+            "execute": "blockdev-change-medium",
+            "arguments": {
+                "device": device,
+                "filename": iso_path,
+                "format": "raw"
+            }
+        })
+        if 'error' in resp:
+            err = resp['error'].get('desc', str(resp['error']))
+            print(f"[QMP] blockdev-change-medium error: {err}")
+            return err
+        print(f"[QMP] Disc changed to {iso_path}")
+        return ''
+
+    def _find_dvd_device(self) -> str:
+        """Auto-detect the DVD/CD-ROM device name from info block output.
+        Falls back to 'ide0-cd1' (xemu's default)."""
+        try:
+            info = self.info_block()
+            # Look for removable device with 'cd' in name
+            for line in info.split('\n'):
+                line = line.strip()
+                # Format: "ide0-cd1 (#block123): /path/to/file.iso (raw, read-only)"
+                # or: "ide0-cd1: [not inserted]"
+                if 'cd' in line and ('removable' in line or ':' in line):
+                    device = line.split(':')[0].split('(')[0].strip()
+                    if device:
+                        print(f"[QMP] Auto-detected DVD device: {device}")
+                        return device
+        except Exception as e:
+            print(f"[QMP] Device auto-detect failed: {e}")
+        return 'ide0-cd1'  # xemu default
+
     def reconnect(self) -> bool:
         """Close and reopen QMP connection (fresh socket, fresh negotiation)"""
         print("[QMP] Reconnecting (fresh socket)...")
