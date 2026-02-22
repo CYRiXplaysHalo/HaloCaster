@@ -242,8 +242,6 @@ class HaloCasterWeb:
                     octagon_path = os.path.join(iso_dir, 'Octagon.iso')
                     if os.path.exists(octagon_path):
                         self.default_iso = octagon_path
-                    if self._warmup_thread is None:
-                        self._start_warmup_loop()
                 else:
                     self.hc.set_dedi_mode(True)
                     self.config.dedi_mode = True
@@ -590,10 +588,6 @@ class HaloCasterWeb:
             if self._pass_leader:
                 time.sleep(1)  # Wait 1 second after snapshot
                 self._start_pass_leader_loop()
-            # Start warmup A-button loop if enabled
-            if self.hc._warmup_mode:
-                time.sleep(1)
-                self._start_warmup_loop()
         except Exception as e:
             # Always resume polling even if snapshot fails
             self.hc.resume_polling()
