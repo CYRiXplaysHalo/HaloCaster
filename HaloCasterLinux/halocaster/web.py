@@ -713,9 +713,8 @@ class HaloCasterWeb:
         if self._live_push_enabled and state.life_cycle == LifeCycle.IN_GAME:
             self._push_live_scoreboard(state)
 
-        # Auto-export on transition to post-game (skip for Octagon ISOs)
-        is_octagon = 'octagon' in os.path.basename(self.default_iso).lower()
-        if (self._auto_export and not is_octagon and
+        # Auto-export on transition to post-game
+        if (self._auto_export and
             state.life_cycle == LifeCycle.POST_GAME and
             self._last_life_cycle == LifeCycle.IN_GAME):
             self._do_auto_export(state)
@@ -773,10 +772,11 @@ class HaloCasterWeb:
             identity_path = self.exporter.export_identity_xlsx(state, timestamp)
             print(f"[Web] Auto-exported identity: {identity_path}")
 
-            # Export theater mode movement data
+            # Export theater mode movement data (skip for Octagon ISOs)
+            is_octagon = 'octagon' in os.path.basename(self.default_iso).lower()
             movement_data = self.hc.get_movement_data()
             theater_path = None
-            if movement_data:
+            if movement_data and not is_octagon:
                 theater_path = self.exporter.export_theater_movement(
                     movement_data,
                     state.variant.map_name,
